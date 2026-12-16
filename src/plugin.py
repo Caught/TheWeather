@@ -1,5 +1,6 @@
-#v.5.23
+#v.5.43
 import os
+import io
 import sys
 import time
 import json
@@ -47,6 +48,8 @@ else:
     import cookielib
 # add Lululla end
 
+DEG = u"\u00b0" if PY3 else u"\u00b0".encode("utf-8")
+
 def safeStr(value):
     if value is None:
         return ""
@@ -57,6 +60,14 @@ def safeStr(value):
 def stripCoords(value):
     return safeStr(value).split("|", 1)[0]
 
+def toStr(s):
+    if sys.version_info[0] < 3 and isinstance(s, unicode):
+        return s.encode("utf-8")
+    return s
+
+def readLines(path):
+    with io.open(path, "r", encoding="utf-8", errors="ignore") as f:
+        return [safeStr(l) for l in f.read().splitlines()]
 
 def getCoordsFromEntry(value):
     parts = safeStr(value).split("|")
@@ -67,7 +78,7 @@ def getCoordsFromEntry(value):
             return None, None
     return None, None
 
-version = '5.23'
+version = '5.43'
 lang = language.getLanguage()
 os.environ["LANGUAGE"] = lang[:2]
 gettext.bindtextdomain("enigma2", resolveFilename(SCOPE_LANGUAGE))
@@ -85,6 +96,7 @@ _weatherCache = {}
 _weatherFetchTime = None
 _WEATHER_CACHE_TTL = 5 * 60  # 5 min
 AUTO_REFRESH_SECONDS = 10 * 60  # hoofdscherm herlaadt zichzelf als de data ouder is dan dit
+COMPARE_ROTATE_SECONDS = 10
 
 def _weatherCacheGet(key):
     item = _weatherCache.get(key)
@@ -151,7 +163,7 @@ def _overlayCheckVisibility():
         cur_w = _detectCanvasWidth()
         if _overlayScreen.instance:
             try:
-                _overlayScreen.instance.move(ePoint(cur_w - OVERLAY_CONTAINER_WIDTH - OVERLAY_MARGIN_RIGHT, OVERLAY_Y))
+                _overlayScreen.instance.move(ePoint(cur_w - S(OVERLAY_CONTAINER_WIDTH) - S(OVERLAY_MARGIN_RIGHT), S(OVERLAY_Y)))
             except Exception as e:
                 print("[TheWeather] reposition error:", e)
             try:
@@ -207,7 +219,7 @@ def _updateOverlayFromWeatherData():
         return
     try:
         temp = weatherData["days"][0]["hours"][0]["temperature"]
-        _overlayScreen["overlay_temp"].setText("%s\xb0C" % int(round(temp)))
+        _overlayScreen["overlay_temp"].setText("%s" % int(round(temp)) + DEG + "C")
     except Exception as e:
         print("[TheWeather] _updateOverlayFromWeatherData: error:", e)
 
@@ -217,6 +229,55 @@ citynamedisplay = ""
 
 sz_w = getDesktop(0).size().width()
 sz_h = getDesktop(0).size().height()
+
+SKIN_FACTOR = (sz_w / 1920.0) if sz_w > 2000 else 1.0
+#SKIN_FACTOR = 0.75   # TEST 
+
+def S(v):
+    return int(round(v * SKIN_FACTOR))
+
+# True only on scaled skins (WQHD/4K); FHD and HD are never affected by WQHD-only fixes
+WQHD = SKIN_FACTOR != 1.0
+
+def scaleSkin(skin):
+    if SKIN_FACTOR == 1.0:
+        return skin
+    import re
+    def _nums(m):
+        out = []
+        for p in m.group(2).split(","):
+            p = p.strip()
+            try:
+                out.append(str(S(int(p))))
+            except ValueError:
+                out.append(p)          # "center", "fill", ...
+        return '%s="%s"' % (m.group(1), ",".join(out))
+    skin = re.sub(r'\b(position|size|shadowOffset|itemHeight|borderWidth|scrollbarWidth|textOffset)="([^"]*)"', _nums, skin)
+    skin = re.sub(r'font="([^";]+);(\d+)"', lambda m: 'font="%s;%d"' % (m.group(1), S(int(m.group(2)))), skin)
+    def _addScale(m):
+        tag = m.group(0)
+        if ' scale=' in tag:
+            return tag
+        if tag.startswith("<ePixmap") or re.search(r'\spixmap=|alphatest=', tag):
+            return tag[:-2].rstrip() + ' scale="1"/>'
+        return tag
+    skin = re.sub(r'<(?:ePixmap|widget)\b[^>]*/>', _addScale, skin)
+    # Selection bars are fixed-size bitmaps (list97563.png = 975x63, list65043.png = 650x43,
+    # list10030.png = 100x30 ...) and the row items are not scaled, so keep the list width equal
+    # to the bitmap width. Otherwise the part of the row that the bitmap does not cover is
+    # filled with the default selection colour (two-colour bar on WQHD/4K).
+    def _nativeListWidth(m):
+        tag = m.group(0)
+        mm = re.search(r'selectionPixmap="[^"]*list(\d+?)(\d\d)\.png"', tag)
+        if not mm:
+            return tag
+        tag = re.sub(r'size="(\d+),(\d+)"', lambda z: 'size="%s,%s"' % (mm.group(1), z.group(2)), tag, 1)
+        # Radar zoom list: the 40px row is taller than the 30px bar bitmap, so the strip below the
+        # bitmap showed the default selection colour. Use the bitmap colour (same purple as the city bar).
+        if 'name="zoomList"' in tag and 'backgroundColorSelected' not in tag:
+            tag = tag[:-2].rstrip() + ' backgroundColorSelected="#0025009a"/>'
+        return tag
+    return re.sub(r'<widget\b[^>]*selectionPixmap="[^"]*"[^>]*/>', _nativeListWidth, skin)
 
 def getLocWeer(iscity=None):
     global weatherData, _weatherFetchTime
@@ -292,15 +353,10 @@ def getLocWeer(iscity=None):
 
 
 def prefetchWeather(iscity):
-    """Haalt de weerdata op en zet ze in de cache. Raakt geen UI aan, dus veilig in een thread."""
-    mydata = stripCoords(iscity)
-    citynumb = int(mydata.rsplit("-", 1)[1])
-    headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.77 Safari/537.36'}
-    cookie_jar = cookielib.CookieJar()
-    opener = urllib2.build_opener(urllib2.HTTPCookieProcessor(cookie_jar))
-    req = urllib2.Request("http://api.buienradar.nl/data/forecast/1.1/all/" + str(citynumb), data=None, headers=headers)
-    handler = opener.open(req, timeout=15)
-    data = json.loads(handler.read())
+    data, naam = getLocWeerFor(iscity)
+    if not data:
+        raise Exception("geen weerdata ontvangen")
+    citynumb = int(stripCoords(iscity).rsplit("-", 1)[1])
     _weatherCachePut(citynumb, data)
 
 
@@ -315,7 +371,6 @@ _reopenTimer = None
 _reopenTimerConn = None
 
 def reopenSevendays(session):
-    """Opent het hoofdscherm kort na het sluiten opnieuw (direct openen mag niet tijdens het sluiten)."""
     global _reopenTimer, _reopenTimerConn
     def _open():
         try:
@@ -435,7 +490,7 @@ def getRainNowcast(lat, lon):
     inNlBe = 49.4 <= lat <= 53.7 and 2.3 <= lon <= 7.3
     urls = []
     if inNlBe:
-        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,         like Gecko) Chrome/70.0.3538.77 Safari/537.36'}
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.77 Safari/537.36'}
         urls = [
             "https://gadgets.buienradar.nl/data/raintext?lat=%s&lon=%s" % (lat, lon),
             "https://gpsgadget.buienradar.nl/data/raintext?lat=%s&lon=%s" % (lat, lon),
@@ -580,7 +635,7 @@ PLUGIN_DIR = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/"
 VERSION_URL = "https://raw.githubusercontent.com/Caught/TheWeather/main/version.txt"
 PLUGIN_ZIP_URL = "https://github.com/Caught/TheWeather/releases/latest/download/PLUGIN_ZIP_URL.zip"
 UPDATE_EXCLUDE_PREFIXES = ("backgrounds/",)
-UPDATE_CHECK_INTERVAL = 24 * 3600  # 1x a day check
+UPDATE_CHECK_INTERVAL = 20  # min
 UPDATE_CHECK_CFG = CFG_DIR + "/lastupdatecheck.cfg"
 
 def _versionTuple(v):
@@ -861,7 +916,7 @@ class sevendays(Screen):
                     <widget render="Label" source="weertype2""" + str(day) + """" position=\"""" + str(104 + (248 * day)) + """,617" size="220,86" zPosition="3" valign="center" halign="center" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="sunriselab" position="625,362" size="200,40" zPosition="3" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/sunupdownhd.png" zPosition="3" position="650,295" size="120,60" alphatest="blend"/>"""
-                dataUrr = dataDagen[day]["hours"]
+                dataUrr = dataDagen[day].get("hours") or []
                 self["bigWeerIcon1" + str(day)] = Pixmap()
                 self["bigDirIcon1" + str(day)] = Pixmap()
                 self["smallday2" + str(day)] = StaticText()
@@ -1068,7 +1123,7 @@ class sevendays(Screen):
             self["dayhour3" + str(uur)] = StaticText()
             self["dayhour3" + str(uur)].text = "00h"
             self["daytemp3" + str(uur)] = StaticText()
-            self["daytemp3" + str(uur)].text = "--\xb0C"
+            self["daytemp3" + str(uur)].text = "--" + DEG + "C"
             self["sunpercent3" + str(uur)] = StaticText()
             self["sunpercent3" + str(uur)].text = "--%"
             self["daypercent3" + str(uur)] = StaticText()
@@ -1115,13 +1170,13 @@ class sevendays(Screen):
                     info1 += _(str(strftime("%A", localtime(unixtimecode))).title()[:2])
                     info1 += str(strftime(" %d", localtime(unixtimecode)))
                 if dagen.get("mintemp"):
-                    info2 += '{:>3}'.format(str("%.0f" % dagen["mintemp"]) + "\xb0")
+                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemp"])) + DEG
                 elif dagen.get("mintemperature"):
-                    info2 += '{:>3}'.format(str("%.0f" % dagen["mintemperature"]) + "\xb0")
+                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemperature"])) + DEG
                 if dagen.get("maxtemp"):
-                    info3 += '{:>3}'.format(str("%.0f" % dagen["maxtemp"]) + "\xb0")
+                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemp"])) + DEG
                 elif dagen.get("maxtemperature"):
-                    info3 += '{:>3}'.format(str("%.0f" % dagen["maxtemperature"]) + "\xb0")
+                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemperature"])) + DEG
 
                 self["smallday2" + str(day-1)].text = info1
                 self["maxtemp2" + str(day-1)].text = info3
@@ -1131,7 +1186,7 @@ class sevendays(Screen):
             self["sunriselab"] = StaticText()
             self["sunriselab"].text = sunrise+" - "+sunset
             self["myActionMap"] = ActionMap(["SetupActions", "MenuActions", "ColorActions"], {"menu": self.KeyMenu, "left": self.left, "right": self.right, "cancel": self.cancel, "red": self.cancel, "ok": self.fourteendays, "green": self.toggleHourStep, "yellow": self.openRadar, "blue": self.openTwoLocations}, -1)
-            self.skin = skin
+            self.skin = scaleSkin(skin)
             self.updateFrameselect()
                 
         self.alertFixTimer = eTimer()
@@ -1203,7 +1258,7 @@ class sevendays(Screen):
             self.selected = 0
 
         if sz_w > 1800:
-            self["yellowdot"].moveTo(275 + (248 * self.selected), 463, 2)
+            self["yellowdot"].moveTo(S(275 + (248 * self.selected)), S(463), 2)
         else:
             self["yellowdot"].moveTo(184 + (165 * self.selected), 307, 2)
         self["yellowdot"].startMoving()
@@ -1217,7 +1272,7 @@ class sevendays(Screen):
         self["winddir1"].setText("")
         try:
             self["bigtemp1"].setText('{:>4}'.format(str("%.1f" % dataPerUur[(0)]["temperature"])))
-            self["GevoelsTemp1"].setText(_("Feels Like: ") + str("%.1f" % dataPerUur[(0)]["feeltemperature"]) + "\xb0C")
+            self["GevoelsTemp1"].setText(_("Feels Like: ") + str("%.1f" % dataPerUur[(0)]["feeltemperature"]) + DEG + "C")
             self["winddir1"].setText(_("Wind direction: ") + str(winddirtext(dataPerUur[(0)]["winddirection"])))
             self["bigweathertype1"].setText(icontotext(str(dataPerUur[(0)]["iconcode"])))
         except Exception as e:
@@ -1297,7 +1352,7 @@ class sevendays(Screen):
                 if slotHasData:
                     entry = slotHours[perUurUpdate]
                     self["dayhour3" + str(perUurUpdate)].setText(str(entry["hour"]) + _("h"))
-                    self["daytemp3" + str(perUurUpdate)].setText('{:>4}'.format(str("%.0f" % entry["temperature"]) + "\xb0C"))
+                    self["daytemp3" + str(perUurUpdate)].setText('{:>2}'.format(str("%.0f" % entry["temperature"])) + DEG + "C")
                     self["daypercent3" + str(perUurUpdate)].setText(str(entry["precipitation"]) + "%")
                     self["dayspeed3" + str(perUurUpdate)].setText(str(entry["windspeed"]) + _("Km/h"))
                     self["sunpercent3" + str(perUurUpdate)].setText(str(entry["sunshine"]) + "%")
@@ -1315,7 +1370,7 @@ class sevendays(Screen):
                     if slotHasData:
                         entry = slotHours[perUurUpdate]
                         self["dayhour3" + str(perUurUpdate)].setText(str(entry["hour"]) + _("h"))
-                        self["daytemp3" + str(perUurUpdate)].setText('{:>4}'.format(str("%.0f" % entry["temperature"]) + "\xb0C"))
+                        self["daytemp3" + str(perUurUpdate)].setText('{:>2}'.format(str("%.0f" % entry["temperature"])) + DEG + "C")
                         self["daypercent3" + str(perUurUpdate)].setText(str(entry["precipitation"]) + "%")
                         self["dayspeed3" + str(perUurUpdate)].setText(str(entry["windspeed"]) + _("Km/h"))
                         self["sunpercent3" + str(perUurUpdate)].setText(str(entry["sunshine"]) + "%")
@@ -1363,7 +1418,7 @@ class sevendays(Screen):
         print("[TheWeather] loadBackground: START decode", bgfile)
         try:
             if sz_w > 1800:
-                self.picload.setPara([1920, 1080, 1, 1, False, 1, "#ff000000"])
+                self.picload.setPara([S(1920), S(1080), 1, 1, False, 1, "#ff000000"])
             else:
                 self.picload.setPara([1280, 720, 1, 1, False, 1, "#ff000000"])
             self.picload.startDecode(bgfile)
@@ -1516,8 +1571,8 @@ class fourteen(Screen):
                 thatdaymin = (yposlinecold + 15) + lineheightcold + 54  # take 60 if hight of the linetempmin-label is too low (HD)
                 if thatdaymin > maxlowertemp:
                     maxlowertemp = thatdaymin
-            if maxlowertemp > sz_h:
-                maxlowertempmover = maxlowertemp- sz_h
+            if maxlowertemp > 1080:
+                maxlowertempmover = maxlowertemp - 1080
             
             for day in range(0, len(dataDagen)):
                 dagenbefore = dataDagen[day]
@@ -1792,7 +1847,7 @@ class fourteen(Screen):
                 self["datumvandeweek" + str(day)] = StaticText()
                 self["datumvandeweek" + str(day)].text = str(info2)
         self.session = session
-        self.skin = skin
+        self.skin = scaleSkin(skin)
         self["myActionMap"] = ActionMap(["SetupActions"], {"ok": self.dayseven, "cancel": self.cancel, "red": self.exit}, -1)
 
     def _cleanupPicload(self):
@@ -1819,7 +1874,7 @@ class fourteen(Screen):
     def loadBackground(self):
         if self.picload:
             bg_path = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + SHARED_PACK + "/backgroundhd.png"
-            self.picload.setPara((1920, 1080, 1, 1, False, 1, "#ff000000"))
+            self.picload.setPara((S(1920), S(1080), 1, 1, False, 1, "#ff000000"))
             self.picload.startDecode(bg_path)
 
     def exit(self):
@@ -1851,38 +1906,39 @@ class CitySearchKeyBoard(VirtualKeyBoard):
 
         if sz_w > 1800:
             self.skin = """
-                <screen name="CitySearchKeyBoard" position="center,center" size="1200,750" flags="wfNoBorder" title="Virtual keyboard">
+                <screen name="CitySearchKeyBoard" position="center,center" size="1200,790" flags="wfNoBorder" title="Virtual keyboard">
                 <widget name="prompt" position="15,10" size="1170,30" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="text" position="15,45" size="1170,50" font="Regular;34" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="list" position="15,105" size="1170,420" transparent="1"/>
                 <widget name="locale" position="15,535" size="900,25" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="suggestions" position="15,565" size="1170,180" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
-                <widget name="key_red" position="15,750" size="200,30" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_green" position="230,750" size="200,30" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_yellow" position="445,750" size="200,30" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_blue" position="660,750" size="200,30" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="citysuggest" position="15,565" size="1170,180" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
                 </screen>"""
         else:
             self.skin = """
-                <screen name="CitySearchKeyBoard" position="center,center" size="800,500" flags="wfNoBorder" title="Virtual keyboard">
+                <screen name="CitySearchKeyBoard" position="center,center" size="800,527" flags="wfNoBorder" title="Virtual keyboard">
                 <widget name="prompt" position="10,7" size="780,20" font="Regular;16" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="text" position="10,30" size="780,33" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="list" position="10,70" size="780,280" transparent="1"/>
                 <widget name="locale" position="10,357" size="600,17" font="Regular;12" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="suggestions" position="10,377" size="780,120" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
-                <widget name="key_red" position="10,500" size="133,20" font="Regular;14" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_green" position="153,500" size="133,20" font="Regular;14" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_yellow" position="297,500" size="133,20" font="Regular;14" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="key_blue" position="440,500" size="133,20" font="Regular;14" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="citysuggest" position="10,377" size="780,120" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
                 </screen>"""
 
-        self["suggestions"] = Label("")
+        self.skin = scaleSkin(self.skin)
+        self["citysuggest"] = Label("")
         self.lastCheckedText = text
         self.searchResults = []
 
         self.suggestTimer = eTimer()
         self._suggestTimerConn = safeTimerCallback(self.suggestTimer, self.checkTextChanged)
         self.suggestTimer.start(400, False)
+
+    def buildSuggestionBar(self):
+        # DreamOS VirtualKeyBoard calls this during applySkin(); the plugin uses
+        # its own "citysuggest" widget, so ignore failures from the base class.
+        try:
+            VirtualKeyBoard.buildSuggestionBar(self)
+        except Exception:
+            pass
 
     def processSelect(self):
         VirtualKeyBoard.processSelect(self)
@@ -1892,16 +1948,16 @@ class CitySearchKeyBoard(VirtualKeyBoard):
         if current != self.lastCheckedText:
             self.lastCheckedText = current
             if len(current) >= 3:
-                self.updateSuggestions(current)
+                self.updateCitySuggestions(current)
             else:
-                self["suggestions"].setText("")
+                self["citysuggest"].setText("")
                 self.searchResults = []
 
     def close(self, *args):
         self.suggestTimer.stop()
         VirtualKeyBoard.close(self, *args)
 
-    def updateSuggestions(self, searchterm):
+    def updateCitySuggestions(self, searchterm):
         try:
             headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.77 Safari/537.36'}
             cookie_jar = cookielib.CookieJar()
@@ -1912,13 +1968,13 @@ class CitySearchKeyBoard(VirtualKeyBoard):
             antw = handler.read()
             self.searchResults = json.loads(antw)
         except Exception as e:
-            print("[TheWeather] updateSuggestions error:", e)
+            print("[TheWeather] updateCitySuggestions error:", e)
             self.searchResults = []
         names = [r.get("name", "") + " (" + r.get("countrycode", "") + ")" for r in self.searchResults[:6]]
         text = "\n".join(names)
         if not PY3 and isinstance(text, unicode):
             text = text.encode("utf-8")
-        self["suggestions"].setText(text)
+        self["citysuggest"].setText(text)
 
 class localcityscreen(Screen):
     def __init__(self, session):
@@ -1971,7 +2027,7 @@ class localcityscreen(Screen):
 
         self.session = session
         Screen.__init__(self, session)
-        self.skin = skin
+        self.skin = scaleSkin(skin)
         AddNewScreen(self)
         self.onClose.append(lambda: RemoveScreen(self))
 
@@ -1995,7 +2051,6 @@ class localcityscreen(Screen):
                 self.res.append([x, MultiContentEntryText(pos=(0, 0), size=(960, 63), font=0, flags=RT_HALIGN_LEFT, text=cleanmadecity, color_sel=0x00D2D226)])
             else:
                 self.res.append([x, MultiContentEntryText(pos=(0, 0), size=(590, 42), font=0, flags=RT_HALIGN_LEFT, text=cleanmadecity, color_sel=0x00D2D226)])
-
         self["list"] = MenuList(self.res, True, eListboxPythonMultiContent)
         if sz_w > 1800:
             self["list"].l.setItemHeight(63)
@@ -2147,7 +2202,7 @@ class CitySuggestListScreen(Screen):
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/red26.png" position="145,663" size="26,26" alphatest="blend"/>
                 <widget name="key_red" position="185,663" size="220,32" zPosition="1" font="Regular;24" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 </screen>"""
-        self.skin = skin
+        self.skin = scaleSkin(skin)
 
         self["title"] = Label(_("Choose a match:"))
         self["key_red"] = Label(_("Exit"))
@@ -2179,11 +2234,10 @@ class CitySuggestListScreen(Screen):
                 self.res.append([r, MultiContentEntryText(pos=(0, 0), size=(960, 63), font=0, flags=RT_HALIGN_LEFT, text=label, color_sel=0x00D2D226)])
             else:
                 self.res.append([r, MultiContentEntryText(pos=(0, 0), size=(590, 42), font=0, flags=RT_HALIGN_LEFT, text=label, color_sel=0x00D2D226)])
-
         self["list"] = MenuList(self.res, True, eListboxPythonMultiContent)
         if sz_w > 1800:
             self["list"].l.setItemHeight(63)
-            self["list"].l.setFont(0, gFont("Regular", 50))
+            self['list'].l.setFont(0, gFont("Regular", 50))
         else:
             self["list"].l.setItemHeight(42)
             self["list"].l.setFont(0, gFont("Regular", 33))
@@ -2245,7 +2299,7 @@ class infoscreen(Screen):
 
         self.session = session
         Screen.__init__(self, session)
-        self.skin = skin
+        self.skin = scaleSkin(skin)
         self["infos"] = Label(_("Infoscreen"))
         self["key_red"] = Label(_("Exit"))
         self["key_green"] = Label(_("Standard Icons"))
@@ -2401,14 +2455,14 @@ class CityPickerScreen(Screen):
                 <widget name="2elocation" position="630,30" size="620,50" valign="center" halign="left" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 </screen>"""
 
-        self.skin = skin
+        self.skin = scaleSkin(skin)
         self._steden = steden
         self.res = []
 
         for stad in steden:
             cleanmadecity = stripCoords(stad).rsplit("-", 1)[0]
             if sz_w > 1800:
-                self.res.append([stad, MultiContentEntryText(pos=(0, 0), size=(860, 63), font=0, flags=RT_HALIGN_LEFT, text=cleanmadecity, color_sel=0x00D2D226)])
+                self.res.append([stad, MultiContentEntryText(pos=(0, 0), size=(960, 63), font=0, flags=RT_HALIGN_LEFT, text=cleanmadecity, color_sel=0x00D2D226)])
             else:
                 self.res.append([stad, MultiContentEntryText(pos=(0, 0), size=(580, 42), font=0, flags=RT_HALIGN_LEFT, text=cleanmadecity, color_sel=0x00D2D226)])
 
@@ -2441,16 +2495,12 @@ class CityPickerScreen(Screen):
     def annuleer(self):
         self.close(None)
 
-
 class twolocations(Screen):
-    
     COMPARE_CFG = CFG_DIR + "/TheWeather_compare.cfg"
-
     def __init__(self, session):
         Screen.__init__(self, session)
         AddNewScreen(self)
         self.onClose.append(lambda: RemoveScreen(self))
-
         self.compareCity = ""
         if os.path.exists(self.COMPARE_CFG):
             try:
@@ -2460,7 +2510,6 @@ class twolocations(Screen):
                         self.compareCity = val
             except Exception:
                 pass
-
         if sz_w > 1800:
             skin = """
                 <screen name="twolocations" flags="wfNoBorder" position="center,center" size="1920,1080">
@@ -2535,7 +2584,7 @@ class twolocations(Screen):
                 <widget name="key_yellow" position="735,663" size="220,32" zPosition="1" font="Regular;24" halign="left"  foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 </screen>"""
 
-        self.skin = skin
+        self.skin = scaleSkin(skin)
 
         for n in ["loc1name","loc1maxtemp","loc1mintemp","loc1weertype","loc1feel","loc1wind","loc1rain","loc1sun","loc1alert",
                   "loc2name","loc2maxtemp","loc2mintemp","loc2weertype","loc2feel","loc2wind","loc2rain","loc2sun","loc2alert",
@@ -2561,6 +2610,18 @@ class twolocations(Screen):
         self._iconFixTimer_conn = safeTimerCallback(self.iconFixTimer, self.reloadIcons)
         self.iconFixTimer.start(300, True)
 
+        self.rotating = True
+        self._rotIdx = -1
+        self._rotBusy = False
+        self._rotResult = None
+        self._rotCity = None
+        self._rotTimer = eTimer()
+        self._rotTimerConn = safeTimerCallback(self._rotTimer, self._rotateNext)
+        self._rotPollTimer = eTimer()
+        self._rotPollConn = safeTimerCallback(self._rotPollTimer, self._rotPoll)
+        self.onClose.append(self._stopRotate)
+        self._rotTimer.start(COMPARE_ROTATE_SECONDS * 1000, False)
+
     def _setText(self, key, value):
         
         try:
@@ -2579,16 +2640,16 @@ class twolocations(Screen):
         self._setText(prefix + "name", naam)
 
         try:
-            curtemp = "%.1f\xb0C" % dag["hours"][0]["temperature"]
+            curtemp = "%.1f" % dag["hours"][0]["temperature"] + DEG + "C"
         except Exception:
             try:
-                curtemp = "%.0f\xb0C" % dag["maxtemperature"]
+                curtemp = "%.0f" % dag["maxtemperature"] + DEG + "C"
             except Exception:
                 curtemp = "--"
         self._setText(prefix + "maxtemp", curtemp)
 
         try:
-            mintemp = "%.0f\xb0 / %.0f\xb0" % (dag["mintemperature"], dag["maxtemperature"])
+            mintemp = "%.0f" % dag["mintemperature"] + DEG + "C / " + "%.0f" % dag["maxtemperature"] + DEG + "C"
         except Exception:
             mintemp = "--"
         self._setText(prefix + "mintemp", mintemp)
@@ -2609,7 +2670,7 @@ class twolocations(Screen):
             else:
                 feeltemp = dag.get("feeltemperature", dag.get("maxtemperature", "--"))
             
-            self._setText(prefix + "feel", _("Feels Like: ") + "%.1f\xb0C" % float(feeltemp))
+            self._setText(prefix + "feel", _("Feels Like: ") + "%.1f" % float(feeltemp) + DEG + "C")
         except Exception:
             pass
 
@@ -2703,6 +2764,62 @@ class twolocations(Screen):
             self._setText("loc2name", _("Error loading"))
             self._setText("statusmsg", _("Error fetching data."))
 
+    def _rotCities(self):
+        cur = stripCoords(lockaaleStad or "")
+        return [c.strip() for c in SavedLokaleWeer if c.strip() and stripCoords(c.strip()) != cur]
+
+    def _rotateNext(self):
+        if not self.rotating or self._rotBusy:
+            return
+        cities = self._rotCities()
+        if not cities:
+            return
+        self._rotIdx = (self._rotIdx + 1) % len(cities)
+        city = cities[self._rotIdx]
+        if weatherCacheIsFresh(city):
+            self._rotShow(city)
+            return
+        self._rotBusy = True
+        self._rotResult = None
+        self._rotCity = city
+        t = threading.Thread(target=self._rotWorker, args=(city,))
+        t.daemon = True
+        t.start()
+        self._rotPollTimer.start(300, False)
+
+    def _rotWorker(self, city):
+        try:
+            prefetchWeather(city)
+            self._rotResult = True
+        except Exception as e:
+            print("[TheWeather] twolocations rotatie mislukt:", e)
+            self._rotResult = False
+
+    def _rotPoll(self):
+        if self._rotResult is None:
+            return
+        self._rotPollTimer.stop()
+        ok = self._rotResult
+        self._rotResult = None
+        self._rotBusy = False
+        if ok and self.rotating:
+            self._rotShow(self._rotCity)
+
+    def _rotShow(self, city):
+        try:
+            mydata = stripCoords(city)
+            data = _weatherCacheGet(int(mydata.rsplit("-", 1)[1]))
+            if data:
+                self._fillLocation(data, str(mydata.rsplit("-", 1)[0]), "loc2")
+                self._setText("statusmsg", "")
+        except Exception as e:
+            print("[TheWeather] twolocations _rotShow error:", e)
+
+    def _stopRotate(self):
+        self.rotating = False
+        self._rotTimer.stop()
+        self._rotPollTimer.stop()
+
     def changeCompareCity(self):
         global SavedLokaleWeer
         if not SavedLokaleWeer:
@@ -2711,6 +2828,7 @@ class twolocations(Screen):
         self.session.openWithCallback(self.onCompareCityChosen, CityPickerScreen, SavedLokaleWeer)
 
     def onCompareCityChosen(self, stadcode=None):
+        self.rotating = False
         if not stadcode:
             return
         self.compareCity = stadcode
@@ -2775,7 +2893,7 @@ class BackgroundPickerScreen(Screen):
                 <widget name="backgr" position="57,30" size="723,37" valign="center" halign="left" zPosition="1" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 </screen>"""
 
-        self.skin = skin
+        self.skin = scaleSkin(skin)
 
         self._bestanden = []
         if os.path.isdir(self.BG_DIR):
@@ -2889,7 +3007,7 @@ class BackgroundPickerScreen(Screen):
                 pad = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + SHARED_PACK + "/backgroundhd.png"
         try:
             if sz_w > 1800:
-                self.picload.setPara([720, 405, 1, 1, False, 1, "#ff000000"])
+                self.picload.setPara([S(720), S(405), 1, 1, False, 1, "#ff000000"])
             else:
                 self.picload.setPara([417, 243, 1, 1, False, 1, "#ff000000"])
             self.picload.startDecode(pad)
@@ -3155,13 +3273,19 @@ def main(session, **kwargs):
         SavedLokaleWeer = []
         locdirsave = CFG_DIR + "/TheWeather.cfg"
         if os.path.exists(locdirsave):
-            for line in open(locdirsave):
+            with io.open(locdirsave, "rb") as f:
+                raw = f.read()
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = raw.decode("cp1252")
+            for line in text.splitlines():
                 location = line.rstrip()
                 SavedLokaleWeer.append(location)
 
         locdirsave = CFG_DIR + "/iconpack.cfg"
         if os.path.exists(locdirsave):
-            for line in open(locdirsave):
+            for line in readLines(locdirsave):
                 icoonpath = line.rstrip()
 
         locdirsave = CFG_DIR + "/TheWeather_bg.cfg"
@@ -3181,7 +3305,7 @@ def main(session, **kwargs):
         location = None
         locdirsave = CFG_DIR + "/TheWeather_last.cfg"
         if os.path.exists(locdirsave):
-            for line in open(locdirsave):
+            for line in readLines(locdirsave):
                 location = line.rstrip()
 
         if location and getLocWeer(location):
@@ -3192,12 +3316,6 @@ def main(session, **kwargs):
 
     else:
         session.open(MessageBox, _("Whoops!\nSlow or no Internet connection\nPlease try again"), MessageBox.TYPE_INFO)
-
-
-
-
-
-
 
 OVERLAY_CONTAINER_WIDTH = 450     #overlay patch w
 OVERLAY_CONTAINER_HEIGHT = 60
@@ -3220,9 +3338,9 @@ class TempOverlay(Screen):
         if not cur_w:
             cur_w = sz_w or 1920
         skin = """
-        <screen name="TempOverlay" position=\"""" + str(cur_w - OVERLAY_CONTAINER_WIDTH - OVERLAY_MARGIN_RIGHT) + """,""" + str(OVERLAY_Y) + """" size=\"""" + str(OVERLAY_CONTAINER_WIDTH) + "," + str(OVERLAY_CONTAINER_HEIGHT) + """" flags="wfNoBorder" backgroundColor="transparent">
-        <widget name="overlay_rain" position=\"""" + str(OVERLAY_RAIN_X) + "," + str(OVERLAY_RAIN_Y) + """" size=\"""" + str(OVERLAY_RAIN_WIDTH) + "," + str(OVERLAY_RAIN_HEIGHT) + """" valign="center" halign="center" zPosition="1" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-1,-1"/>
-        <widget name="overlay_temp" position=\"""" + str(OVERLAY_TEMP_X) + "," + str(OVERLAY_TEMP_Y) + """" size=\"""" + str(OVERLAY_TEMP_WIDTH) + "," + str(OVERLAY_TEMP_HEIGHT) + """" valign="center" halign="center" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+        <screen name="TempOverlay" position=\"""" + str(cur_w - S(OVERLAY_CONTAINER_WIDTH) - S(OVERLAY_MARGIN_RIGHT)) + """,""" + str(S(OVERLAY_Y)) + """" size=\"""" + str(S(OVERLAY_CONTAINER_WIDTH)) + "," + str(S(OVERLAY_CONTAINER_HEIGHT)) + """" flags="wfNoBorder" backgroundColor="transparent">
+        <widget name="overlay_rain" position=\"""" + str(S(OVERLAY_RAIN_X)) + "," + str(S(OVERLAY_RAIN_Y)) + """" size=\"""" + str(S(OVERLAY_RAIN_WIDTH)) + "," + str(S(OVERLAY_RAIN_HEIGHT)) + """" valign="center" halign="center" zPosition="1" font="Regular;""" + str(S(24)) + """" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-1,-1"/>
+        <widget name="overlay_temp" position=\"""" + str(S(OVERLAY_TEMP_X)) + "," + str(S(OVERLAY_TEMP_Y)) + """" size=\"""" + str(S(OVERLAY_TEMP_WIDTH)) + "," + str(S(OVERLAY_TEMP_HEIGHT)) + """" valign="center" halign="center" zPosition="1" font="Regular;""" + str(S(36)) + """" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
         </screen>"""
         Screen.__init__(self, session)
         self.skin = skin
@@ -3248,7 +3366,6 @@ class TempOverlay(Screen):
         self.visTimer.start(1000, False)
 
     def refresh(self):
-        # Netwerk gaat in een thread: een DNS-time-out in de hoofdthread bevriest anders de hele GUI.
         global lockaaleStad
         stad = None
         try:
@@ -3256,7 +3373,7 @@ class TempOverlay(Screen):
             if not stad:
                 locdirsave = CFG_DIR + "/TheWeather_last.cfg"
                 if os.path.exists(locdirsave):
-                    for line in open(locdirsave):
+                    for line in readLines(locdirsave):
                         stad = line.rstrip()
         except Exception as e:
             print("[TheWeather] TempOverlay.refresh: error:", e)
@@ -3350,6 +3467,80 @@ class TempOverlay(Screen):
         except Exception:
             pass
 
+RADAR_TILE_CACHE = "/tmp/TheWeather/osmcache"
+RADAR_TILE_CACHE_TTL = 24 * 3600     # OSM base tiles: 1 day
+RADAR_DOWNLOAD_WORKERS = 4           # parallel downloads
+
+def _downloadTile(url, path, headers, cacheSeconds=0):
+    if cacheSeconds:
+        try:
+            if os.path.getsize(path) > 0 and time.time() - os.path.getmtime(path) < cacheSeconds:
+                return path
+        except OSError:
+            pass
+    req = urllib2.Request(url, data=None, headers=headers)
+    handler = urllib2.urlopen(req, timeout=10)
+    try:
+        data = handler.read()
+    finally:
+        try:
+            handler.close()
+        except Exception:
+            pass
+    if not data:
+        raise IOError("empty tile")
+    tmp = path + ".part"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.rename(tmp, path)
+    return path
+
+def _downloadParallel(jobs, workers=RADAR_DOWNLOAD_WORKERS):
+    # jobs: list of (key, url, path, headers, cacheSeconds) -> {key: path or None}
+    results = {}
+    lock = threading.Lock()
+    todo = list(jobs)
+
+    def worker():
+        while True:
+            with lock:
+                if not todo:
+                    return
+                key, url, path, headers, cacheSeconds = todo.pop(0)
+            try:
+                res = _downloadTile(url, path, headers, cacheSeconds)
+            except Exception as e:
+                print("[TheWeather] tile download error:", key, e)
+                res = None
+            with lock:
+                results[key] = res
+
+    threads = []
+    for i in range(min(workers, len(jobs))):
+        t = threading.Thread(target=worker)
+        t.daemon = True
+        t.start()
+        threads.append(t)
+    for t in threads:
+        t.join()
+    return results
+
+def _pruneTileCache():
+    try:
+        if not os.path.exists(RADAR_TILE_CACHE):
+            os.makedirs(RADAR_TILE_CACHE)
+            return
+        now = time.time()
+        for f in os.listdir(RADAR_TILE_CACHE):
+            p = os.path.join(RADAR_TILE_CACHE, f)
+            try:
+                if now - os.path.getmtime(p) > RADAR_TILE_CACHE_TTL:
+                    os.remove(p)
+            except OSError:
+                pass
+    except Exception as e:
+        print("[TheWeather] tile cache prune error:", e)
+
 class RadarScreen(Screen):
     GRID = 3
     CELL_HD = 250 #radar size
@@ -3378,7 +3569,7 @@ class RadarScreen(Screen):
             self.skin = """
                 <screen name="RadarScreen" position="center,center" size="1920,1080" flags="wfNoBorder" title="Rain radar">
                 """ + baseWidgets + overlayWidgets + """
-                <widget name="zoomList" position="1719,192" size="100,480" itemHeight="40" font="Regular;32" scrollbarMode="showOnDemand" selectionPixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/list/list10030.png"/>\n
+                <widget name="zoomList" position="1719,192" size="100,480" scrollbarMode="showOnDemand" selectionPixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/list/list10030.png"/>\n
                 <widget name="zoomTitle" position="1719,157" size="190,36" zPosition="2" font="Regular;32" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/borders/smallline3.png" position="0,112" size="1920,3" zPosition="1"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/borders/smallline3.png" position="0,1010" size="1920,3" zPosition="1"/>
@@ -3409,7 +3600,7 @@ class RadarScreen(Screen):
             self.skin = """
                 <screen name="RadarScreen" position="center,center" size="1280,720" flags="wfNoBorder" title="Rain radar">
                 """ + baseWidgets + overlayWidgets + """
-                <widget name="zoomList" position="1140,151" size="66,336" itemHeight="28" font="Regular;24" scrollbarMode="showOnDemand" selectionPixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/list/list6640.png"/>\n
+                <widget name="zoomList" position="1140,151" size="66,336" scrollbarMode="showOnDemand" selectionPixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/list/list6640.png"/>\n
                 <widget name="zoomTitle" position="1140,123" size="135,32" zPosition="2" font="Regular;24" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/borders/smallline2.png" position="0,88" size="1280,2" zPosition="1"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/borders/smallline2.png" position="0,648" size="1280,2" zPosition="1"/>
@@ -3427,6 +3618,7 @@ class RadarScreen(Screen):
                 <widget name="key_blue" position="1010,663" size="220,32" zPosition="1" font="Regular;24" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 </screen>"""
 
+        self.skin = scaleSkin(self.skin)
         for row in range(self.GRID):
             for col in range(self.GRID):
                 self["radarBase_%s_%s" % (row, col)] = Pixmap()
@@ -3434,7 +3626,7 @@ class RadarScreen(Screen):
 
         self["radarMarker"] = Pixmap()
         self["attribution"] = Label(_("Weather data by RainViewer"))
-        self["radar"] = Label(cityname if cityname else _("Radar Screen"))
+        self["radar"] = Label(toStr(cityname) if cityname else _("Radar Screen"))
         self["lastUpdate"] = Label("")
         self["key_red"] = Label(_("Exit"))
         self["key_yellow"] = Label(_("Pause"))
@@ -3452,6 +3644,7 @@ class RadarScreen(Screen):
         self.BASE_ZOOM_OVERRIDE = self.ZOOM_LEVELS[self.zoomIndex]
         self["key_blue"] = Label(_("Map zoom: %s") % self.ZOOM_LEVELS[self.zoomIndex])
         
+        # native sizes: the selection bar (list10030.png, 100x30) is not scaled on WQHD
         zoomItemHeight = 40 if sz_w > 1800 else 28
         zoomFontSize = 32 if sz_w > 1800 else 24
         zoomWidth = 100 if sz_w > 1800 else 66
@@ -3463,8 +3656,11 @@ class RadarScreen(Screen):
                 flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, text=str(z))])
         
         self["zoomList"] = MenuList(self.zoomRes, False, eListboxPythonMultiContent)
-        self["zoomList"].l.setItemHeight(zoomItemHeight)
-        self["zoomList"].l.setFont(0, gFont("Regular", zoomFontSize))
+        try:
+            self["zoomList"].l.setItemHeight(zoomItemHeight)
+            self["zoomList"].l.setFont(0, gFont("Regular", zoomFontSize))
+        except Exception as e:
+            print("[TheWeather] zoomList font/height error:", e)
         self["zoomList"].moveToIndex(self.zoomIndex)
         self["zoomTitle"] = Label(_("Zoom"))
         self["actions"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "NumberActions"], {
@@ -3518,6 +3714,7 @@ class RadarScreen(Screen):
         self.tmpDir = "/tmp/TheWeather"
         if not os.path.exists(self.tmpDir):
             os.makedirs(self.tmpDir)
+        _pruneTileCache()
         self.onClose.append(self.cleanupFrames)
 
         self.onLayoutFinish.append(self.startFetch)
@@ -3638,40 +3835,38 @@ class RadarScreen(Screen):
             if not os.path.exists(self.tmpDir):
                 os.makedirs(self.tmpDir)
 
-            baseFiles = {}
+            if not os.path.exists(RADAR_TILE_CACHE):
+                os.makedirs(RADAR_TILE_CACHE)
+            baseJobs = []
             for row in range(self.GRID):
                 for col in range(self.GRID):
                     tx = baseCenterX + (col - 1)
                     ty = baseCenterY + (row - 1)
                     osmUrl = "https://tile.openstreetmap.org/%s/%s/%s.png" % (baseZoom, tx, ty)
-                    basePath = "%s/theweather_base_z%s_%s_%s.png" % (self.tmpDir, baseZoom, row, col)
-                    try:
-                        req = urllib2.Request(osmUrl, data=None, headers=osmHeaders)
-                        handler = urllib2.urlopen(req, timeout=10)
-                        with open(basePath, "wb") as f:
-                            f.write(handler.read())
-                        baseFiles[(row, col)] = basePath
-                    except Exception as e:
-                        print("[TheWeather] base tile error:", row, col, e)
+                    basePath = "%s/osm_%s_%s_%s.png" % (RADAR_TILE_CACHE, baseZoom, tx, ty)
+                    baseJobs.append(((row, col), osmUrl, basePath, osmHeaders, RADAR_TILE_CACHE_TTL))
+            baseFiles = {}
+            for key, path in _downloadParallel(baseJobs).items():
+                if path:
+                    baseFiles[key] = path
 
-            frameFiles = []
+            frameJobs = []
             for i, frame in enumerate(allFrames):
-                cellFiles = {}
                 for row in range(self.GRID):
                     for col in range(self.GRID):
                         tx = centerX + (col - 1)
                         ty = centerY + (row - 1)
                         radarUrl = "https://tilecache.rainviewer.com%s/256/%s/%s/%s/2/1_1.png" % (frame["path"], self.zoom, tx, ty)
                         framePath = "%s/theweather_frame%s_%s_%s.png" % (self.tmpDir, i, row, col)
-                        try:
-                            req = urllib2.Request(radarUrl, data=None, headers=braHeaders)
-                            handler = urllib2.urlopen(req, timeout=10)
-                            with open(framePath, "wb") as f:
-                                f.write(handler.read())
-                            cellFiles[(row, col)] = framePath
-                        except Exception as e:
-                            print("[TheWeather] frame download fout:", row, col, e)
-                            cellFiles[(row, col)] = None
+                        frameJobs.append(((i, row, col), radarUrl, framePath, braHeaders, 0))
+            frameResults = _downloadParallel(frameJobs)
+
+            frameFiles = []
+            for i in range(len(allFrames)):
+                cellFiles = {}
+                for row in range(self.GRID):
+                    for col in range(self.GRID):
+                        cellFiles[(row, col)] = frameResults.get((i, row, col))
                 mislukt = sum(1 for v in cellFiles.values() if v is None)
                 if mislukt > 0:
                     print("[TheWeather] DEBUG frame %s (%s): %s/9 tegels mislukt" % (i, "forecast" if frameIsForecast[i] else "past", mislukt))
@@ -3695,8 +3890,8 @@ class RadarScreen(Screen):
         if not marker or not (0.0 <= marker[0] < self.GRID and 0.0 <= marker[1] < self.GRID):
             w.hide()
             return
-        x = self.gridX0 + int(marker[0] * self.cellSize) - self.markerSize // 2
-        y = self.gridY0 + int(marker[1] * self.cellSize) - self.markerSize // 2
+        x = S(self.gridX0 + int(marker[0] * self.cellSize) - self.markerSize // 2)
+        y = S(self.gridY0 + int(marker[1] * self.cellSize) - self.markerSize // 2)
         w.instance.move(ePoint(x, y))
         w.show()
     
