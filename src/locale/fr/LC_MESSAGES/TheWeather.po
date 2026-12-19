@@ -1,9 +1,10 @@
+#
 msgid ""
 msgstr ""
 "Project-Id-Version: TheWeather\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2019-02-23 16:09+0200\n"
-"PO-Revision-Date: 2026-09-04 18:00+0200\n"
+"PO-Revision-Date: 2026-12-18 21:36+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "Language: fr\n"
@@ -11,7 +12,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Generator: Poedit 3.0\n"
+"X-Generator: Poedit 3.10\n"
+"X-Poedit-Basepath: ../../..\n"
+"X-Poedit-SearchPath-0: plugin.py\n"
 
 msgid "Mo"
 msgstr "Lu"
@@ -303,8 +306,12 @@ msgstr "Forte pluie!"
 msgid "Heavy storm!"
 msgstr "Tempête violente!"
 
-msgid "Icon pack changed.\nThe plugin will restart..."
-msgstr "Pack d'icônes modifié.\nLe plugin va redémarrer..."
+msgid ""
+"Icon pack changed.\n"
+"The plugin will restart..."
+msgstr ""
+"Pack d'icônes modifié.\n"
+"Le plugin va redémarrer..."
 
 msgid "Loading background image, please wait..."
 msgstr "Chargement de l'arrière-plan, patientez..."
@@ -318,8 +325,12 @@ msgstr "Pas de 2ème lieu"
 msgid "No info"
 msgstr "Pas d'info"
 
-msgid "No saved cities found.\nFirst add cities via the location screen."
-msgstr "Aucune ville enregistrée trouvée.\nAjoutez d'abord des villes via l'écran des lieux."
+msgid ""
+"No saved cities found.\n"
+"First add cities via the location screen."
+msgstr ""
+"Aucune ville enregistrée trouvée.\n"
+"Ajoutez d'abord des villes via l'écran des lieux."
 
 msgid "Not found"
 msgstr "Non trouvé"
@@ -363,8 +374,14 @@ msgstr "Pluie très violente!"
 msgid "Warm weather!"
 msgstr "Temps chaud!"
 
-msgid "Whoops!\nSlow or no Internet connection\nPlease try again"
-msgstr "Oups!\nConnexion Internet lente ou absente\nVeuillez réessayer"
+msgid ""
+"Whoops!\n"
+"Slow or no Internet connection\n"
+"Please try again"
+msgstr ""
+"Oups!\n"
+"Connexion Internet lente ou absente\n"
+"Veuillez réessayer"
 
 msgid "Wind: "
 msgstr "Vent: "
@@ -393,3 +410,289 @@ msgstr "ACTIVÉ"
 
 msgid "OFF"
 msgstr "DÉSACTIVÉ"
+
+msgid "Rain stops in ~%d min"
+msgstr "Fin de la pluie dans ~%d min"
+
+msgid "Rain (2h+)"
+msgstr "Pluie (2h+)"
+
+msgid "Rain in ~%d min"
+msgstr "Pluie dans ~%d min"
+
+msgid "Updated: "
+msgstr "Mis à jour: "
+
+msgid "Hour step"
+msgstr "Intervalle d'heures"
+
+msgid "Radar"
+msgstr "Radar"
+
+msgid "Compare"
+msgstr "Comparer"
+
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it via search to enable radar."
+msgstr ""
+"Pas de coordonnées radar pour ce lieu.\n"
+"Supprimez-le et ajoutez-le à nouveau via la recherche pour activer le radar."
+
+msgid "Enter cityname e.g. london"
+msgstr "Entrez la ville, ex. london"
+
+msgid ""
+"Select city and:\n"
+"-Press Ok for Weather info\n"
+"-Press Menu for RainRadar"
+msgstr ""
+"Sélectionnez une ville et:\n"
+"-Appuyez sur OK pour la météo\n"
+"-Appuyez sur Menu pour le radar de pluie"
+
+msgid "Loading radar..."
+msgstr "Chargement du radar..."
+
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it to enable radar."
+msgstr ""
+"Pas de coordonnées radar pour ce lieu.\n"
+"Supprimez-le et ajoutez-le à nouveau pour activer le radar."
+
+msgid "No matching cities found."
+msgstr "Aucune ville correspondante trouvée."
+
+msgid "Choose a match:"
+msgstr "Choisissez un résultat:"
+
+msgid "the longest day"
+msgstr "le jour le plus long"
+
+msgid "the shortest day"
+msgstr "le jour le plus court"
+
+msgid "Today is "
+msgstr "Aujourd'hui c'est "
+
+msgid "Days until "
+msgstr "Jours avant "
+
+msgid "New moon"
+msgstr "Nouvelle lune"
+
+msgid "Waxing crescent"
+msgstr "Premier croissant"
+
+msgid "First quarter"
+msgstr "Premier quartier"
+
+msgid "Waxing gibbous"
+msgstr "Gibbeuse croissante"
+
+msgid "Full moon"
+msgstr "Pleine lune"
+
+msgid "Waning gibbous"
+msgstr "Gibbeuse décroissante"
+
+msgid "Last quarter"
+msgstr "Dernier quartier"
+
+msgid "Waning crescent"
+msgstr "Dernier croissant"
+
+msgid "Sun times"
+msgstr "Soleil"
+
+msgid "Sunrise: "
+msgstr "Lever: "
+
+msgid "Sunset: "
+msgstr "Coucher: "
+
+msgid "Solar noon: "
+msgstr "Midi solaire: "
+
+msgid "Twilight: "
+msgstr "Crépuscule: "
+
+msgid "Day length: "
+msgstr "Durée du jour: "
+
+msgid "tomorrow"
+msgstr "demain"
+
+msgid "Sunshine (rest of today): "
+msgstr "Ensoleillement (reste de la journée): "
+
+msgid "No sun data available"
+msgstr "Pas de données solaires disponibles"
+
+msgid "Moon phase"
+msgstr "Lune"
+
+msgid "Phase: "
+msgstr "Phase: "
+
+msgid "Age: "
+msgstr "Âge: "
+
+msgid "days"
+msgstr "jours"
+
+msgid "Next full moon: "
+msgstr "Prochaine pleine lune: "
+
+msgid "Next new moon: "
+msgstr "Prochaine nouvelle lune: "
+
+msgid "TEMP"
+msgstr "TEMP"
+
+msgid "TEMP+RAIN"
+msgstr "TEMP+PLUIE"
+
+msgid "Temperature overlay on live TV"
+msgstr "Affichage température sur la TV en direct"
+
+msgid "Holiday backgrounds"
+msgstr "Arrière-plans des jours fériés"
+
+msgid "Auto-cycle days in main screen after"
+msgstr "Défilement auto des jours dans l'écran principal après"
+
+msgid "Show C after the degree sign"
+msgstr "Afficher C après le signe degré"
+
+msgid "Wind speed unit"
+msgstr "Unité de vitesse du vent"
+
+msgid "Show Beaufort scale"
+msgstr "Afficher l'échelle de Beaufort"
+
+msgid "Date format"
+msgstr "Format de date"
+
+msgid "Auto refresh main screen after"
+msgstr "Actualisation auto de l'écran principal après"
+
+msgid "Show in main menu"
+msgstr "Afficher dans le menu principal"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Infoscreen"
+msgstr "Écran d'info"
+
+msgid ""
+"Update available: %s (current: %s)\n"
+"Download and install and reboot!! now?"
+msgstr ""
+"Mise à jour disponible: %s (actuelle: %s)\n"
+"Télécharger, installer et redémarrer maintenant?"
+
+msgid ""
+"Tip!\n"
+"Press OK here to cycle the overlay: %s\n"
+"\n"
+"Press MENU for extra settings.\n"
+"\n"
+"Press INFO in the main menu for sun and moon."
+msgstr ""
+"Astuce!\n"
+"Appuyez sur OK ici pour changer l'affichage: %s\n"
+"\n"
+"Appuyez sur MENU pour les paramètres supplémentaires.\n"
+"\n"
+"Appuyez sur INFO dans le menu principal pour le soleil et la lune."
+
+msgid "Loading standard icons, please wait..."
+msgstr "Chargement des icônes standard, patientez..."
+
+msgid "Loading extra icons, please wait..."
+msgstr "Chargement des icônes extra, patientez..."
+
+msgid "Auto (weather-based)"
+msgstr "Auto (selon la météo)"
+
+msgid "Download extra backgrounds"
+msgstr "Télécharger des arrière-plans supplémentaires"
+
+msgid "Holidays: On"
+msgstr "Jours fériés: Oui"
+
+msgid "Holidays: Off"
+msgstr "Jours fériés: Non"
+
+msgid ""
+"No automatic backgrounds found.\n"
+"Please use 'Download extra backgrounds' first."
+msgstr ""
+"Aucun arrière-plan automatique trouvé.\n"
+"Utilisez d'abord 'Télécharger des arrière-plans supplémentaires'."
+
+msgid "Downloading backgrounds, please wait..."
+msgstr "Téléchargement des arrière-plans, patientez..."
+
+msgid "Backgrounds downloaded successfully."
+msgstr "Arrière-plans téléchargés avec succès."
+
+msgid ""
+"Download failed:\n"
+"%s"
+msgstr ""
+"Échec du téléchargement:\n"
+"%s"
+
+msgid "Downloading update, please wait..."
+msgstr "Téléchargement de la mise à jour, patientez..."
+
+msgid ""
+"Update installed.\n"
+"Enigma2 will now restart to load the new version."
+msgstr ""
+"Mise à jour installée.\n"
+"Enigma2 va redémarrer pour charger la nouvelle version."
+
+msgid ""
+"Update failed:\n"
+"%s"
+msgstr ""
+"Échec de la mise à jour:\n"
+"%s"
+
+msgid "Weather data by RainViewer"
+msgstr "Données météo par RainViewer"
+
+msgid "Radar Screen"
+msgstr "Écran radar"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Map zoom: %s"
+msgstr "Zoom carte: %s"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Please wait..."
+msgstr "Patientez..."
+
+msgid "Play"
+msgstr "Lecture"
+
+msgid "Radar niet beschikbaar"
+msgstr "Radar non disponible"
+
+msgid "Forecast: "
+msgstr "Prévision: "
+
+msgid "Radar: "
+msgstr "Radar: "

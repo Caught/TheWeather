@@ -1,369 +1,777 @@
+#
 msgid ""
 msgstr ""
 "Project-Id-Version: TheWeather\n"
-"Language: de_DE\n"
+"POT-Creation-Date: 2026-12-18 21:28+0100\n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.10\n"
+"X-Poedit-Basepath: ../../..\n"
+"X-Poedit-SearchPath-0: plugin.py\n"
 
+#: plugin.py:560
+#, python-format
 msgid "Rain stops in ~%d min"
 msgstr "Regen endet in ca. %d Min."
 
+#: plugin.py:561
 msgid "Rain (2h+)"
 msgstr "Regen (2 Std.+)"
 
+#: plugin.py:564
+#, python-format
 msgid "Rain in ~%d min"
 msgstr "Regen in ca. %d Min."
 
+#: plugin.py:579
 msgid "Sunny / Clear"
 msgstr "Sonnig / Klar"
 
+#: plugin.py:581
 msgid "Clear night"
 msgstr "Klare Nacht"
 
+#: plugin.py:583
 msgid "Sunny few clouds"
 msgstr "Sonnig, wenige Wolken"
 
+#: plugin.py:585
 msgid "Light cloudy"
 msgstr "Leicht bewölkt"
 
+#: plugin.py:587 plugin.py:589
 msgid "Heavy clouds"
 msgstr "Stark bewölkt"
 
+#: plugin.py:591 plugin.py:593
 msgid "Changeable and chance of mist"
 msgstr "Wechselhaft, Nebel möglich"
 
+#: plugin.py:595
 msgid "Sunny and chance of showers"
 msgstr "Sonnig, Schauer möglich"
 
+#: plugin.py:597
 msgid "Cloudy and chance of showers"
 msgstr "Bewölkt, Schauer möglich"
 
+#: plugin.py:599
 msgid "Sunny and chance of thundershowers"
 msgstr "Sonnig, Gewitterschauer möglich"
 
+#: plugin.py:601
 msgid "Showers and chance of thunder"
 msgstr "Schauer, Gewitter möglich"
 
+#: plugin.py:603
 msgid "Mostly sunny"
 msgstr "Überwiegend sonnig"
 
+#: plugin.py:605
 msgid "Mostly clear"
 msgstr "Überwiegend klar"
 
+#: plugin.py:607 plugin.py:609
 msgid "Heavy clouds showers possible"
 msgstr "Stark bewölkt, Schauer möglich"
 
+#: plugin.py:611
 msgid "Sunny and chance of mist"
 msgstr "Sonnig, Nebel möglich"
 
+#: plugin.py:613
 msgid "Clear and chance of mist"
 msgstr "Klar, Nebel möglich"
 
+#: plugin.py:615 plugin.py:617
 msgid "Heavy clouds  heavy showers"
 msgstr "Stark bewölkt, kräftige Schauer"
 
+#: plugin.py:619 plugin.py:621
 msgid "Cloudy"
 msgstr "Bewölkt"
 
+#: plugin.py:623 plugin.py:625
 msgid "Heavy clouds  thundershowers"
 msgstr "Stark bewölkt, Gewitterschauer"
 
+#: plugin.py:627 plugin.py:629
 msgid "Heavy clouds and heavy snowfall"
 msgstr "Stark bewölkt, kräftiger Schneefall"
 
+#: plugin.py:631 plugin.py:633
 msgid "Changeable cloudy light snowfall"
 msgstr "Wechselnd bewölkt, leichter Schneefall"
 
+#: plugin.py:635 plugin.py:637
 msgid "Heavy clouds light snowfall"
 msgstr "Stark bewölkt, leichter Schneefall"
 
+#: plugin.py:639 plugin.py:641
 msgid "Heavy clouds winter rainfall"
 msgstr "Stark bewölkt, Schneeregen"
 
+#: plugin.py:643
 msgid "No info"
 msgstr "Keine Informationen"
 
+#: plugin.py:769
 msgid "N"
 msgstr "N"
 
+#: plugin.py:771
 msgid "NE"
 msgstr "NO"
 
+#: plugin.py:773
 msgid "E"
 msgstr "O"
 
+#: plugin.py:775
 msgid "SE"
 msgstr "SO"
 
+#: plugin.py:777
 msgid "S"
 msgstr "S"
 
+#: plugin.py:779
 msgid "SW"
 msgstr "SW"
 
+#: plugin.py:781
 msgid "W"
 msgstr "W"
 
+#: plugin.py:783
 msgid "NW"
 msgstr "NW"
 
+#: plugin.py:841
 msgid "Heavy storm!"
 msgstr "Schwerer Sturm!"
 
+#: plugin.py:843
 msgid "Strong wind!"
 msgstr "Starker Wind!"
 
+#: plugin.py:847
 msgid "Very heavy rain!"
 msgstr "Sehr starker Regen!"
 
+#: plugin.py:849
 msgid "Heavy rain!"
 msgstr "Starker Regen!"
 
+#: plugin.py:853
 msgid "Extreme heat!"
 msgstr "Extreme Hitze!"
 
+#: plugin.py:855
 msgid "Warm weather!"
 msgstr "Warmes Wetter!"
 
+#: plugin.py:859
 msgid "Extreme cold!"
 msgstr "Extreme Kälte!"
 
+#: plugin.py:861
 msgid "Severe cold!"
 msgstr "Strenge Kälte!"
 
+#: plugin.py:1144
+msgid "Updated: "
+msgstr "Aktualisiert: "
+
+#: plugin.py:1147 plugin.py:2158 plugin.py:2332 plugin.py:2672 plugin.py:2853
+#: plugin.py:2973 plugin.py:3308 plugin.py:4003
 msgid "Exit"
 msgstr "Beenden"
 
+#: plugin.py:1148
 msgid "Hour step"
 msgstr "Stundenintervall"
 
+#: plugin.py:1149
 msgid "Radar"
 msgstr "Radar"
 
+#: plugin.py:1150
 msgid "Compare"
 msgstr "Vergleichen"
 
+#: plugin.py:1329 plugin.py:3048
 msgid "Feels Like: "
 msgstr "Gefühlt: "
 
+#: plugin.py:1330
 msgid "Wind direction: "
 msgstr "Windrichtung: "
 
+#: plugin.py:1408 plugin.py:1426
 msgid "h"
 msgstr "Std."
 
+#: plugin.py:1411 plugin.py:1429
 msgid "Km/h"
 msgstr "km/h"
 
-msgid "No radar coordinates for this location.\\nRemove and re-add it via search to enable radar."
-msgstr "Keine Radar-Koordinaten für diesen Ort.\\nBitte den Ort über die Suche entfernen und erneut hinzufügen, um das Radar zu aktivieren."
+#: plugin.py:1544
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it via search to enable radar."
+msgstr ""
+"Keine Radar-Koordinaten für diesen Ort.\n"
+"Bitte den Ort über die Suche entfernen und erneut hinzufügen, um das Radar zu aktivieren."
 
+#: plugin.py:2002 plugin.py:2228
 msgid "Enter cityname e.g. london"
 msgstr "Stadtnamen eingeben, z. B. Berlin"
 
+#: plugin.py:2159
 msgid "Location +"
 msgstr "Ort +"
 
+#: plugin.py:2160
 msgid "Location -"
 msgstr "Ort -"
 
+#: plugin.py:2161
 msgid "Settings"
 msgstr "Einstellungen"
 
+#: plugin.py:2162
 msgid "Favorite Locations"
 msgstr "Favoriten"
 
-msgid "Select city and:\\n-Press Ok for Weather info\\n-Press Menu for RainRadar"
-msgstr "Ort auswählen und:\\n-OK für Wetterinformationen drücken\\n-Menü für RainRadar drücken"
+#: plugin.py:2163
+msgid ""
+"Select city and:\n"
+"-Press Ok for Weather info\n"
+"-Press Menu for RainRadar"
+msgstr ""
+"Ort auswählen und:\n"
+"-OK für Wetterinformationen drücken\n"
+"-Menü für RainRadar drücken"
 
+#: plugin.py:2165
 msgid "Location:"
 msgstr "Ort:"
 
+#: plugin.py:2201
 msgid "Download error: Check spelling."
 msgstr "Downloadfehler: Schreibweise prüfen."
 
+#: plugin.py:2204
 msgid "Download error: No response try again"
 msgstr "Downloadfehler: Keine Antwort, bitte erneut versuchen."
 
+#: plugin.py:2214 plugin.py:4109
 msgid "Loading radar..."
 msgstr "Radar wird geladen..."
 
-msgid "No radar coordinates for this location.\\nRemove and re-add it to enable radar."
-msgstr "Keine Radar-Koordinaten für diesen Ort.\\nBitte den Ort entfernen und erneut hinzufügen, um das Radar zu aktivieren."
+#: plugin.py:2217
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it to enable radar."
+msgstr ""
+"Keine Radar-Koordinaten für diesen Ort.\n"
+"Bitte den Ort entfernen und erneut hinzufügen, um das Radar zu aktivieren."
 
+#: plugin.py:2256
 msgid "No matching cities found."
 msgstr "Keine passenden Städte gefunden."
 
+#: plugin.py:2331
 msgid "Choose a match:"
 msgstr "Treffer auswählen:"
 
-msgid "Infoscreen"
-msgstr "Infobildschirm"
+#: plugin.py:2426 plugin.py:2428
+msgid "the longest day"
+msgstr "Längster Tag"
 
-msgid "Standard Icons"
-msgstr "Standard-Symbole"
+#: plugin.py:2427
+msgid "the shortest day"
+msgstr "Kürzester Tag"
 
-msgid "Extra Icons "
-msgstr "Zusätzliche Symbole "
+#: plugin.py:2431
+msgid "Today is "
+msgstr "Heute: "
 
-msgid "Background"
-msgstr "Hintergrund"
+#: plugin.py:2433
+msgid "Days until "
+msgstr "Tage bis "
 
-msgid "Tip!\\nPress the hidden Yellow button in the main menu to open the RainRadar.\\n\\nPress the hidden Green button in the main menu to change the hour interval.\\n\\nPress the hidden Blue button in the main menu to compare two cities.\\n\\nPress OK here to cycle the overlay: %s"
-msgstr "Tipp!\\nDrücken Sie die versteckte gelbe Taste im Hauptmenü, um das RainRadar zu öffnen.\\n\\nDrücken Sie die versteckte grüne Taste im Hauptmenü, um das Stundenintervall zu ändern.\\n\\nDrücken Sie die versteckte blaue Taste im Hauptmenü, um zwei Städte zu vergleichen.\\n\\nDrücken Sie hier OK, um die Einblendung umzuschalten: %s"
+#: plugin.py:2476
+msgid "New moon"
+msgstr "Neumond"
 
+#: plugin.py:2476
+msgid "Waxing crescent"
+msgstr "Zunehmende Sichel"
+
+#: plugin.py:2476
+msgid "First quarter"
+msgstr "Erstes Viertel"
+
+#: plugin.py:2476
+msgid "Waxing gibbous"
+msgstr "Zunehmender Mond"
+
+#: plugin.py:2477
+msgid "Full moon"
+msgstr "Vollmond"
+
+#: plugin.py:2477
+msgid "Waning gibbous"
+msgstr "Abnehmender Mond"
+
+#: plugin.py:2477
+msgid "Last quarter"
+msgstr "Letztes Viertel"
+
+#: plugin.py:2477
+msgid "Waning crescent"
+msgstr "Abnehmende Sichel"
+
+#: plugin.py:2517
+msgid "Sun times"
+msgstr "Sonne"
+
+#: plugin.py:2526
+msgid "Sunrise: "
+msgstr "Sonnenaufgang: "
+
+#: plugin.py:2526
+msgid "Sunset: "
+msgstr "Sonnenuntergang: "
+
+#: plugin.py:2527
+msgid "Solar noon: "
+msgstr "Sonnenhöchststand: "
+
+#: plugin.py:2528
+msgid "Twilight: "
+msgstr "Dämmerung: "
+
+#: plugin.py:2529
+msgid "Day length: "
+msgstr "Tageslänge: "
+
+#: plugin.py:2531
+msgid "tomorrow"
+msgstr "morgen"
+
+#: plugin.py:2533
+msgid "Sunshine (rest of today): "
+msgstr "Sonnenschein (restlicher Tag): "
+
+#: plugin.py:2539
+msgid "No sun data available"
+msgstr "Keine Sonnendaten verfügbar"
+
+#: plugin.py:2545
+msgid "Moon phase"
+msgstr "Mond"
+
+#: plugin.py:2547
+msgid "Phase: "
+msgstr "Phase: "
+
+#: plugin.py:2548
+msgid "Age: "
+msgstr "Alter: "
+
+#: plugin.py:2548
+msgid "days"
+msgstr "Tage"
+
+#: plugin.py:2549
+msgid "Next full moon: "
+msgstr "Nächster Vollmond: "
+
+#: plugin.py:2550
+msgid "Next new moon: "
+msgstr "Nächster Neumond: "
+
+#: plugin.py:2580 plugin.py:2738
 msgid "OFF"
 msgstr "AUS"
 
+#: plugin.py:2580 plugin.py:2738
 msgid "TEMP"
 msgstr "TEMP"
 
+#: plugin.py:2580 plugin.py:2738
 msgid "TEMP+RAIN"
 msgstr "TEMP+REGEN"
 
-msgid "Update available: %s (current: %s)\\nDownload and install and reboot!! now?"
-msgstr "Update verfügbar: %s (aktuell: %s)\\nJetzt herunterladen, installieren und neu starten?"
+#: plugin.py:2583
+msgid "Temperature overlay on live TV"
+msgstr "Temperatur-Einblendung im Live-TV"
 
+#: plugin.py:2584
+msgid "Holiday backgrounds"
+msgstr "Feiertagshintergründe"
+
+#: plugin.py:2585
+msgid "Auto-cycle days in main screen after"
+msgstr "Tage im Hauptbildschirm automatisch durchlaufen nach"
+
+#: plugin.py:2586
+msgid "Show C after the degree sign"
+msgstr "C nach dem Gradzeichen anzeigen"
+
+#: plugin.py:2587
+msgid "Wind speed unit"
+msgstr "Einheit Windgeschwindigkeit"
+
+#: plugin.py:2588
+msgid "Show Beaufort scale"
+msgstr "Beaufort-Skala anzeigen"
+
+#: plugin.py:2589
+msgid "Date format"
+msgstr "Datumsformat"
+
+#: plugin.py:2590
+msgid "Auto refresh main screen after"
+msgstr "Hauptbildschirm automatisch aktualisieren nach"
+
+#: plugin.py:2591
+msgid "Show in main menu"
+msgstr "Im Hauptmenü anzeigen"
+
+#: plugin.py:2594
+msgid "Cancel"
+msgstr "Abbrechen"
+
+#: plugin.py:2595
+msgid "Save"
+msgstr "Speichern"
+
+#: plugin.py:2671
+msgid "Infoscreen"
+msgstr "Infobildschirm"
+
+#: plugin.py:2673
+msgid "Standard Icons"
+msgstr "Standard-Symbole"
+
+#: plugin.py:2674
+msgid "Extra Icons "
+msgstr "Zusätzliche Symbole "
+
+#: plugin.py:2675
+msgid "Background"
+msgstr "Hintergrund"
+
+#: plugin.py:2720
+#, python-format
+msgid ""
+"Update available: %s (current: %s)\n"
+"Download and install and reboot!! now?"
+msgstr ""
+"Update verfügbar: %s (aktuell: %s)\n"
+"Jetzt herunterladen, installieren und neu starten?"
+
+#: plugin.py:2738
+#, python-format
+msgid ""
+"Tip!\n"
+"Press OK here to cycle the overlay: %s\n"
+"\n"
+"Press MENU for extra settings.\n"
+"\n"
+"Press INFO in the main menu for sun and moon."
+msgstr ""
+"Tipp!\n"
+"Hier OK drücken, um die Einblendung umzuschalten: %s\n"
+"\n"
+"MENÜ drücken für weitere Einstellungen.\n"
+"\n"
+"INFO im Hauptmenü drücken für Sonne und Mond."
+
+#: plugin.py:2758
 msgid "Loading standard icons, please wait..."
 msgstr "Standardsymbole werden geladen, bitte warten..."
 
+#: plugin.py:2764
 msgid "Loading extra icons, please wait..."
 msgstr "Zusätzliche Symbole werden geladen, bitte warten..."
 
-msgid "Icon pack changed.\\nThe plugin will restart..."
-msgstr "Symbolpaket geändert.\\nDas Plugin wird neu gestartet..."
+#: plugin.py:2781
+msgid ""
+"Icon pack changed.\n"
+"The plugin will restart..."
+msgstr ""
+"Symbolpaket geändert.\n"
+"Das Plugin wird neu gestartet..."
 
+#: plugin.py:2852
 msgid "Choose 2nd location:"
 msgstr "2. Ort auswählen:"
 
+#: plugin.py:2974
 msgid "Choose 2nd location"
 msgstr "2. Ort auswählen"
 
+#: plugin.py:2975
 msgid "Compare Locations"
 msgstr "Orte vergleichen"
 
+#: plugin.py:2981
 msgid "No 2nd location"
 msgstr "Kein 2. Ort"
 
+#: plugin.py:2982
 msgid "Press YELLOW to choose a 2nd location."
 msgstr "GELB drücken, um einen 2. Ort auszuwählen."
 
+#: plugin.py:3012
 msgid "Data error"
 msgstr "Datenfehler"
 
+#: plugin.py:3054
 msgid "Wind: "
 msgstr "Wind: "
 
+#: plugin.py:3060
 msgid "Rain: "
 msgstr "Regen: "
 
+#: plugin.py:3067
 msgid "Sun: "
 msgstr "Sonne: "
 
+#: plugin.py:3125 plugin.py:3139
 msgid "Error loading"
 msgstr "Fehler beim Laden"
 
+#: plugin.py:3128 plugin.py:4147
 msgid "Loading..."
 msgstr "Wird geladen..."
 
+#: plugin.py:3135
 msgid "Not found"
 msgstr "Nicht gefunden"
 
+#: plugin.py:3136
 msgid "City not found. Press YELLOW to change."
 msgstr "Stadt nicht gefunden. GELB drücken, um sie zu ändern."
 
+#: plugin.py:3140
 msgid "Error fetching data."
 msgstr "Fehler beim Abrufen der Daten."
 
-msgid "No saved cities found.\\nFirst add cities via the location screen."
-msgstr "Keine gespeicherten Städte gefunden.\\nBitte zuerst Städte über die Ortsauswahl hinzufügen."
+#: plugin.py:3201
+msgid ""
+"No saved cities found.\n"
+"First add cities via the location screen."
+msgstr ""
+"Keine gespeicherten Städte gefunden.\n"
+"Bitte zuerst Städte über die Ortsauswahl hinzufügen."
 
+#: plugin.py:3286 plugin.py:3310
 msgid "Standard"
 msgstr "Standard"
 
+#: plugin.py:3288
 msgid "Auto (weather-based)"
 msgstr "Automatisch (wetterabhängig)"
 
+#: plugin.py:3290
 msgid "Download extra backgrounds"
 msgstr "Zusätzliche Hintergründe herunterladen"
 
+#: plugin.py:3307
 msgid "Choose background:"
 msgstr "Hintergrund auswählen:"
 
+#: plugin.py:3309
 msgid "Select"
 msgstr "Auswählen"
 
+#: plugin.py:3312 plugin.py:3511
 msgid "Holidays: On"
 msgstr "Feiertage: Ein"
 
+#: plugin.py:3312 plugin.py:3511
 msgid "Holidays: Off"
 msgstr "Feiertage: Aus"
 
-msgid "No automatic backgrounds found.\\nPlease use 'Download extra backgrounds' first."
-msgstr "Keine automatischen Hintergründe gefunden.\\nBitte zuerst „Zusätzliche Hintergründe herunterladen“ verwenden."
+#: plugin.py:3435
+msgid ""
+"No automatic backgrounds found.\n"
+"Please use 'Download extra backgrounds' first."
+msgstr ""
+"Keine automatischen Hintergründe gefunden.\n"
+"Bitte zuerst „Zusätzliche Hintergründe herunterladen“ verwenden."
 
+#: plugin.py:3453
 msgid "Loading background image, please wait..."
 msgstr "Hintergrundbild wird geladen, bitte warten..."
 
+#: plugin.py:3459
 msgid "Downloading backgrounds, please wait..."
 msgstr "Hintergründe werden heruntergeladen, bitte warten..."
 
+#: plugin.py:3486
 msgid "Backgrounds downloaded successfully."
 msgstr "Hintergründe erfolgreich heruntergeladen."
 
-msgid "Download failed:\\n%s"
-msgstr "Download fehlgeschlagen:\\n%s"
+#: plugin.py:3489
+#, python-format
+msgid ""
+"Download failed:\n"
+"%s"
+msgstr ""
+"Download fehlgeschlagen:\n"
+"%s"
 
+#: plugin.py:3501
 msgid "Background reset to standard."
 msgstr "Hintergrund auf Standard zurückgesetzt."
 
-msgid "Could not check for updates:\\n%s"
-msgstr "Updates konnten nicht geprüft werden:\\n%s"
-
-msgid "Update available: %s (current: %s)\\nDownload and install now?"
-msgstr "Update verfügbar: %s (aktuell: %s)\\nJetzt herunterladen und installieren?"
-
-msgid "You already have the latest version (%s)."
-msgstr "Sie haben bereits die neueste Version (%s)."
-
+#: plugin.py:3518
 msgid "Downloading update, please wait..."
 msgstr "Update wird heruntergeladen, bitte warten..."
 
-msgid "Update installed.\\nEnigma2 will now restart to load the new version."
-msgstr "Update installiert.\\nEnigma2 wird jetzt neu gestartet, um die neue Version zu laden."
+#: plugin.py:3541
+msgid ""
+"Update installed.\n"
+"Enigma2 will now restart to load the new version."
+msgstr ""
+"Update installiert.\n"
+"Enigma2 wird jetzt neu gestartet, um die neue Version zu laden."
 
-msgid "Update failed:\\n%s"
-msgstr "Update fehlgeschlagen:\\n%s"
+#: plugin.py:3547
+#, python-format
+msgid ""
+"Update failed:\n"
+"%s"
+msgstr ""
+"Update fehlgeschlagen:\n"
+"%s"
 
-msgid "Whoops!\\nSlow or no Internet connection\\nPlease try again"
-msgstr "Ups!\\nLangsame oder keine Internetverbindung\\nBitte erneut versuchen"
+#: plugin.py:3688
+msgid ""
+"Whoops!\n"
+"Slow or no Internet connection\n"
+"Please try again"
+msgstr ""
+"Ups!\n"
+"Langsame oder keine Internetverbindung\n"
+"Bitte erneut versuchen"
 
+#: plugin.py:4000
 msgid "Weather data by RainViewer"
 msgstr "Wetterdaten von RainViewer"
 
+#: plugin.py:4001
 msgid "Radar Screen"
 msgstr "Radarbildschirm"
 
+#: plugin.py:4004 plugin.py:4160
 msgid "Pause"
 msgstr "Pause"
 
+#: plugin.py:4017 plugin.py:4130 plugin.py:4135 plugin.py:4180 plugin.py:4281
+#: plugin.py:4299 plugin.py:4303
+#, python-format
 msgid "Map zoom: %s"
 msgstr "Kartenzoom: %s"
 
+#: plugin.py:4037
 msgid "Zoom"
 msgstr "Zoom"
 
+#: plugin.py:4139
 msgid "Please wait..."
 msgstr "Bitte warten..."
 
+#: plugin.py:4163
 msgid "Play"
 msgstr "Wiedergabe"
 
+#: plugin.py:4280
 msgid "Radar niet beschikbaar"
 msgstr "Radar nicht verfügbar"
 
+#: plugin.py:4331
 msgid "Forecast: "
 msgstr "Vorhersage: "
 
+#: plugin.py:4331
 msgid "Radar: "
 msgstr "Radar: "
+
+msgid "Mo"
+msgstr "Mo"
+
+msgid "Tu"
+msgstr "Di"
+
+msgid "We"
+msgstr "Mi"
+
+msgid "Th"
+msgstr "Do"
+
+msgid "Fr"
+msgstr "Fr"
+
+msgid "Sa"
+msgstr "Sa"
+
+msgid "Su"
+msgstr "So"
+
+msgid "Monday"
+msgstr "Montag"
+
+msgid "Tuesday"
+msgstr "Dienstag"
+
+msgid "Wednesday"
+msgstr "Mittwoch"
+
+msgid "Thursday"
+msgstr "Donnerstag"
+
+msgid "Friday"
+msgstr "Freitag"
+
+msgid "Saturday"
+msgstr "Samstag"
+
+msgid "Sunday"
+msgstr "Sonntag"
+
+#~ msgid ""
+#~ "Tip!\\nPress the hidden Yellow button in the main menu to open the "
+#~ "RainRadar.\\n\\nPress the hidden Green button in the main menu to change the"
+#~ " hour interval.\\n\\nPress the hidden Blue button in the main menu to "
+#~ "compare two cities.\\n\\nPress OK here to cycle the overlay: %s"
+#~ msgstr ""
+#~ "Tipp!\\nDrücken Sie die versteckte gelbe Taste im Hauptmenü, um das "
+#~ "RainRadar zu öffnen.\\n\\nDrücken Sie die versteckte grüne Taste im "
+#~ "Hauptmenü, um das Stundenintervall zu ändern.\\n\\nDrücken Sie die "
+#~ "versteckte blaue Taste im Hauptmenü, um zwei Städte zu "
+#~ "vergleichen.\\n\\nDrücken Sie hier OK, um die Einblendung umzuschalten: %s"
+
+#~ msgid "Could not check for updates:\\n%s"
+#~ msgstr "Updates konnten nicht geprüft werden:\\n%s"
+
+#~ msgid "Update available: %s (current: %s)\\nDownload and install now?"
+#~ msgstr ""
+#~ "Update verfügbar: %s (aktuell: %s)\\nJetzt herunterladen und installieren?"
+
+#~ msgid "You already have the latest version (%s)."
+#~ msgstr "Sie haben bereits die neueste Version (%s)."

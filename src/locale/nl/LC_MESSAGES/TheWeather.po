@@ -1,17 +1,717 @@
+#
 msgid ""
 msgstr ""
-"Project-Id-Version: hetweer\n"
+"Project-Id-Version: TheWeather\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2019-02-23 16:09+0200\n"
-"PO-Revision-Date: \n"
+"POT-Creation-Date: 2026-12-18 21:20+0100\n"
+"PO-Revision-Date: 2026-12-18 21:30+0100\n"
+"Last-Translator: \n"
 "Language-Team: \n"
+"Language: nl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: Poedit 1.8.6\n"
-"Last-Translator: \n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"Language: nl\n"
+"X-Generator: Poedit 3.10\n"
+"X-Poedit-Basepath: ../../..\n"
+"X-Poedit-SearchPath-0: plugin.py\n"
+
+#: plugin.py:560
+#, python-format
+msgid "Rain stops in ~%d min"
+msgstr "Regen stopt over ~%d min"
+
+#: plugin.py:561
+msgid "Rain (2h+)"
+msgstr "Regen (2u+)"
+
+#: plugin.py:564
+#, python-format
+msgid "Rain in ~%d min"
+msgstr "Regen over ~%d min"
+
+#: plugin.py:579
+msgid "Sunny / Clear"
+msgstr "Zonnig / Helder"
+
+#: plugin.py:581
+msgid "Clear night"
+msgstr "Heldere nacht"
+
+#: plugin.py:583
+msgid "Sunny few clouds"
+msgstr "Zon met (lichte) bewolking"
+
+#: plugin.py:585
+msgid "Light cloudy"
+msgstr "Lichte bewolking"
+
+#: plugin.py:587 plugin.py:589
+msgid "Heavy clouds"
+msgstr "Zwaar bewolkt"
+
+#: plugin.py:591 plugin.py:593
+msgid "Changeable and chance of mist"
+msgstr "Wisselvallig met kans op nevel"
+
+#: plugin.py:595
+msgid "Sunny and chance of showers"
+msgstr "Zonnig met kans op buien"
+
+#: plugin.py:597
+msgid "Cloudy and chance of showers"
+msgstr "Bewolkt met kans op buien"
+
+#: plugin.py:599
+msgid "Sunny and chance of thundershowers"
+msgstr "Zon met kans op buien of onweer"
+
+#: plugin.py:601
+msgid "Showers and chance of thunder"
+msgstr "Buien en kans op onweer"
+
+#: plugin.py:603
+msgid "Mostly sunny"
+msgstr "Overwegend   zonnig"
+
+#: plugin.py:605
+msgid "Mostly clear"
+msgstr "Overwegend   helder"
+
+#: plugin.py:607 plugin.py:609
+msgid "Heavy clouds showers possible"
+msgstr "Zwaar bewolkt  buien mogelijk"
+
+#: plugin.py:611
+msgid "Sunny and chance of mist"
+msgstr "Zon met kans op nevel"
+
+#: plugin.py:613
+msgid "Clear and chance of mist"
+msgstr "Helder met kans nevel"
+
+#: plugin.py:615 plugin.py:617
+msgid "Heavy clouds  heavy showers"
+msgstr "Zwaar bewolkt  hevige buien"
+
+#: plugin.py:619 plugin.py:621
+msgid "Cloudy"
+msgstr "Bewolkt"
+
+#: plugin.py:623 plugin.py:625
+msgid "Heavy clouds  thundershowers"
+msgstr "Zwaar bewolkt  onweersbuien"
+
+#: plugin.py:627 plugin.py:629
+msgid "Heavy clouds and heavy snowfall"
+msgstr "Zwaar bewolkt en zware sneeuwval"
+
+#: plugin.py:631 plugin.py:633
+msgid "Changeable cloudy light snowfall"
+msgstr "Wisselend bewolkt lichte sneeuwval"
+
+#: plugin.py:635 plugin.py:637
+msgid "Heavy clouds light snowfall"
+msgstr "Zwaar bewolkt lichte sneeuwval"
+
+#: plugin.py:639 plugin.py:641
+msgid "Heavy clouds winter rainfall"
+msgstr "Zwaarbewolkt winterse neerslag"
+
+#: plugin.py:643
+msgid "No info"
+msgstr "Geen info"
+
+#: plugin.py:769
+msgid "N"
+msgstr "N"
+
+#: plugin.py:771
+msgid "NE"
+msgstr "NO"
+
+#: plugin.py:773
+msgid "E"
+msgstr "O"
+
+#: plugin.py:775
+msgid "SE"
+msgstr "ZO"
+
+#: plugin.py:777
+msgid "S"
+msgstr "Z"
+
+#: plugin.py:779
+msgid "SW"
+msgstr "ZW"
+
+#: plugin.py:781
+msgid "W"
+msgstr "W"
+
+#: plugin.py:783
+msgid "NW"
+msgstr "NW"
+
+#: plugin.py:841
+msgid "Heavy storm!"
+msgstr "Hevige storm!"
+
+#: plugin.py:843
+msgid "Strong wind!"
+msgstr "Harde wind!"
+
+#: plugin.py:847
+msgid "Very heavy rain!"
+msgstr "Zeer Hevige regen!"
+
+#: plugin.py:849
+msgid "Heavy rain!"
+msgstr "Hevige regenval!"
+
+#: plugin.py:853
+msgid "Extreme heat!"
+msgstr "Extreme hitte!"
+
+#: plugin.py:855
+msgid "Warm weather!"
+msgstr "Warm weer!"
+
+#: plugin.py:859
+msgid "Extreme cold!"
+msgstr "Extreme koude!"
+
+#: plugin.py:861
+msgid "Severe cold!"
+msgstr "Strenge koude!"
+
+#: plugin.py:1144
+msgid "Updated: "
+msgstr "Bijgewerkt: "
+
+#: plugin.py:1147 plugin.py:2158 plugin.py:2332 plugin.py:2672 plugin.py:2853
+#: plugin.py:2973 plugin.py:3308 plugin.py:4003
+msgid "Exit"
+msgstr "Terug"
+
+#: plugin.py:1148
+msgid "Hour step"
+msgstr "Uurstap"
+
+#: plugin.py:1149
+msgid "Radar"
+msgstr "Radar"
+
+#: plugin.py:1150
+msgid "Compare"
+msgstr "Vergelijken"
+
+#: plugin.py:1329 plugin.py:3048
+msgid "Feels Like: "
+msgstr "GevoelsTemp: "
+
+#: plugin.py:1330
+msgid "Wind direction: "
+msgstr "Windrichting: "
+
+#: plugin.py:1408 plugin.py:1426
+msgid "h"
+msgstr "u"
+
+#: plugin.py:1411 plugin.py:1429
+msgid "Km/h"
+msgstr "Km/u"
+
+#: plugin.py:1544
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it via search to enable radar."
+msgstr ""
+"Geen radarcoordinaten voor deze locatie.\n"
+"Verwijder ze en voeg ze opnieuw toe via zoeken om de radar te gebruiken."
+
+#: plugin.py:2002 plugin.py:2228
+msgid "Enter cityname e.g. london"
+msgstr "Vul stad in b.v. london"
+
+#: plugin.py:2159
+msgid "Location +"
+msgstr "Locatie +"
+
+#: plugin.py:2160
+msgid "Location -"
+msgstr "Locatie -"
+
+#: plugin.py:2161
+msgid "Settings"
+msgstr "Instellingen"
+
+#: plugin.py:2162
+msgid "Favorite Locations"
+msgstr "Favoriete Locaties"
+
+#: plugin.py:2163
+msgid ""
+"Select city and:\n"
+"-Press Ok for Weather info\n"
+"-Press Menu for RainRadar"
+msgstr ""
+"Selecteer een stad en:\n"
+"-Druk op OK voor weerinfo\n"
+"-Druk op Menu voor de regenradar"
+
+#: plugin.py:2165
+msgid "Location:"
+msgstr "Locatie:"
+
+#: plugin.py:2201
+msgid "Download error: Check spelling."
+msgstr "Download fout: Controleer spelling."
+
+#: plugin.py:2204
+msgid "Download error: No response try again"
+msgstr "Download fout: Geen reactie, probeer opnieuw"
+
+#: plugin.py:2214 plugin.py:4109
+msgid "Loading radar..."
+msgstr "Radar laden..."
+
+#: plugin.py:2217
+msgid ""
+"No radar coordinates for this location.\n"
+"Remove and re-add it to enable radar."
+msgstr ""
+"Geen radarcoordinaten voor deze locatie.\n"
+"Verwijder ze en voeg ze opnieuw toe om de radar te gebruiken."
+
+#: plugin.py:2256
+msgid "No matching cities found."
+msgstr "Geen overeenkomende steden gevonden."
+
+#: plugin.py:2331
+msgid "Choose a match:"
+msgstr "Kies een resultaat:"
+
+#: plugin.py:2426 plugin.py:2428
+msgid "the longest day"
+msgstr "de langste dag"
+
+#: plugin.py:2427
+msgid "the shortest day"
+msgstr "de kortste dag"
+
+#: plugin.py:2431
+msgid "Today is "
+msgstr "Vandaag is "
+
+#: plugin.py:2433
+msgid "Days until "
+msgstr "Dagen tot "
+
+#: plugin.py:2476
+msgid "New moon"
+msgstr "Nieuwe maan"
+
+#: plugin.py:2476
+msgid "Waxing crescent"
+msgstr "Wassende sikkel"
+
+#: plugin.py:2476
+msgid "First quarter"
+msgstr "Eerste kwartier"
+
+#: plugin.py:2476
+msgid "Waxing gibbous"
+msgstr "Wassende maan"
+
+#: plugin.py:2477
+msgid "Full moon"
+msgstr "Volle maan"
+
+#: plugin.py:2477
+msgid "Waning gibbous"
+msgstr "Afnemende maan"
+
+#: plugin.py:2477
+msgid "Last quarter"
+msgstr "Laatste kwartier"
+
+#: plugin.py:2477
+msgid "Waning crescent"
+msgstr "Afnemende sikkel"
+
+#: plugin.py:2517
+msgid "Sun times"
+msgstr "Zon"
+
+#: plugin.py:2526
+msgid "Sunrise: "
+msgstr "Zonsopgang: "
+
+#: plugin.py:2526
+msgid "Sunset: "
+msgstr "Zonsondergang: "
+
+#: plugin.py:2527
+msgid "Solar noon: "
+msgstr "Zon op hoogste punt: "
+
+#: plugin.py:2528
+msgid "Twilight: "
+msgstr "Schemering: "
+
+#: plugin.py:2529
+msgid "Day length: "
+msgstr "Daglengte: "
+
+#: plugin.py:2531
+msgid "tomorrow"
+msgstr "morgen"
+
+#: plugin.py:2533
+msgid "Sunshine (rest of today): "
+msgstr "Zonneschijn (rest van vandaag): "
+
+#: plugin.py:2539
+msgid "No sun data available"
+msgstr "Geen zongegevens beschikbaar"
+
+#: plugin.py:2545
+msgid "Moon phase"
+msgstr "Maan"
+
+#: plugin.py:2547
+msgid "Phase: "
+msgstr "Fase: "
+
+#: plugin.py:2548
+msgid "Age: "
+msgstr "Leeftijd: "
+
+#: plugin.py:2548
+msgid "days"
+msgstr "dagen"
+
+#: plugin.py:2549
+msgid "Next full moon: "
+msgstr "Volgende volle maan: "
+
+#: plugin.py:2550
+msgid "Next new moon: "
+msgstr "Volgende nieuwe maan: "
+
+#: plugin.py:2580 plugin.py:2738
+msgid "OFF"
+msgstr "UIT"
+
+#: plugin.py:2580 plugin.py:2738
+msgid "TEMP"
+msgstr "TEMP"
+
+#: plugin.py:2580 plugin.py:2738
+msgid "TEMP+RAIN"
+msgstr "TEMP+REGEN"
+
+#: plugin.py:2583
+msgid "Temperature overlay on live TV"
+msgstr "Temperatuur-overlay op live-tv"
+
+#: plugin.py:2584
+msgid "Holiday backgrounds"
+msgstr "Feestdagachtergronden"
+
+#: plugin.py:2585
+msgid "Auto-cycle days in main screen after"
+msgstr "Dagen automatisch doorlopen in hoofdscherm na"
+
+#: plugin.py:2586
+msgid "Show C after the degree sign"
+msgstr "C tonen na het gradenteken"
+
+#: plugin.py:2587
+msgid "Wind speed unit"
+msgstr "Eenheid windsnelheid"
+
+#: plugin.py:2588
+msgid "Show Beaufort scale"
+msgstr "Beaufortschaal tonen"
+
+#: plugin.py:2589
+msgid "Date format"
+msgstr "Datumformaat"
+
+#: plugin.py:2590
+msgid "Auto refresh main screen after"
+msgstr "Hoofdscherm automatisch verversen na"
+
+#: plugin.py:2591
+msgid "Show in main menu"
+msgstr "Tonen in hoofdmenu"
+
+#: plugin.py:2594
+msgid "Cancel"
+msgstr "Annuleren"
+
+#: plugin.py:2595
+msgid "Save"
+msgstr "Opslaan"
+
+#: plugin.py:2671
+msgid "Infoscreen"
+msgstr "Infoscherm"
+
+#: plugin.py:2673
+msgid "Standard Icons"
+msgstr "Standaard Icons"
+
+#: plugin.py:2674
+msgid "Extra Icons "
+msgstr "Extra Icons "
+
+#: plugin.py:2675
+msgid "Background"
+msgstr "Achtergrond"
+
+#: plugin.py:2720
+#, python-format
+msgid ""
+"Update available: %s (current: %s)\n"
+"Download and install and reboot!! now?"
+msgstr ""
+"Update beschikbaar: %s (huidig: %s)\n"
+"Nu downloaden, installeren en herstarten?"
+
+#: plugin.py:2738
+#, python-format
+msgid ""
+"Tip!\n"
+"Press OK here to cycle the overlay: %s\n"
+"\n"
+"Press MENU for extra settings.\n"
+"\n"
+"Press INFO in the main menu for sun and moon."
+msgstr ""
+"Tip!\n"
+"Druk hier op OK om de overlay te wisselen: %s\n"
+"\n"
+"Druk op MENU voor extra instellingen.\n"
+"\n"
+"Druk op INFO in het hoofdmenu voor zon en maan."
+
+#: plugin.py:2758
+msgid "Loading standard icons, please wait..."
+msgstr "Standaard iconen laden, even geduld..."
+
+#: plugin.py:2764
+msgid "Loading extra icons, please wait..."
+msgstr "Extra iconen laden, even geduld..."
+
+#: plugin.py:2781
+msgid ""
+"Icon pack changed.\n"
+"The plugin will restart..."
+msgstr ""
+"Iconpakket gewijzigd.\n"
+"De plugin herstart..."
+
+#: plugin.py:2852
+msgid "Choose 2nd location:"
+msgstr "Kies 2e locatie:"
+
+#: plugin.py:2974
+msgid "Choose 2nd location"
+msgstr "Kies 2e locatie"
+
+#: plugin.py:2975
+msgid "Compare Locations"
+msgstr "Locaties vergelijken"
+
+#: plugin.py:2981
+msgid "No 2nd location"
+msgstr "Geen 2e locatie"
+
+#: plugin.py:2982
+msgid "Press YELLOW to choose a 2nd location."
+msgstr "Druk op GEEL om een 2e locatie te kiezen."
+
+#: plugin.py:3012
+msgid "Data error"
+msgstr "Datafout"
+
+#: plugin.py:3054
+msgid "Wind: "
+msgstr "Wind: "
+
+#: plugin.py:3060
+msgid "Rain: "
+msgstr "Regen: "
+
+#: plugin.py:3067
+msgid "Sun: "
+msgstr "Zon: "
+
+#: plugin.py:3125 plugin.py:3139
+msgid "Error loading"
+msgstr "Fout bij laden"
+
+#: plugin.py:3128 plugin.py:4147
+msgid "Loading..."
+msgstr "Laden..."
+
+#: plugin.py:3135
+msgid "Not found"
+msgstr "Niet gevonden"
+
+#: plugin.py:3136
+msgid "City not found. Press YELLOW to change."
+msgstr "Stad niet gevonden. Druk op GEEL om te wijzigen."
+
+#: plugin.py:3140
+msgid "Error fetching data."
+msgstr "Fout bij ophalen data."
+
+#: plugin.py:3201
+msgid ""
+"No saved cities found.\n"
+"First add cities via the location screen."
+msgstr ""
+"Geen opgeslagen steden gevonden.\n"
+"Voeg eerst steden toe via het locatiescherm."
+
+#: plugin.py:3286 plugin.py:3310
+msgid "Standard"
+msgstr "Standaard"
+
+#: plugin.py:3288
+msgid "Auto (weather-based)"
+msgstr "Automatisch (volgens het weer)"
+
+#: plugin.py:3290
+msgid "Download extra backgrounds"
+msgstr "Extra achtergronden downloaden"
+
+#: plugin.py:3307
+msgid "Choose background:"
+msgstr "Kies achtergrond:"
+
+#: plugin.py:3309
+msgid "Select"
+msgstr "Selecteren"
+
+#: plugin.py:3312 plugin.py:3511
+msgid "Holidays: On"
+msgstr "Feestdagen: aan"
+
+#: plugin.py:3312 plugin.py:3511
+msgid "Holidays: Off"
+msgstr "Feestdagen: uit"
+
+#: plugin.py:3435
+msgid ""
+"No automatic backgrounds found.\n"
+"Please use 'Download extra backgrounds' first."
+msgstr ""
+"Geen automatische achtergronden gevonden.\n"
+"Gebruik eerst 'Extra achtergronden downloaden'."
+
+#: plugin.py:3453
+msgid "Loading background image, please wait..."
+msgstr "Achtergrondafbeelding laden, even geduld..."
+
+#: plugin.py:3459
+msgid "Downloading backgrounds, please wait..."
+msgstr "Achtergronden downloaden, even geduld..."
+
+#: plugin.py:3486
+msgid "Backgrounds downloaded successfully."
+msgstr "Achtergronden succesvol gedownload."
+
+#: plugin.py:3489
+#, python-format
+msgid ""
+"Download failed:\n"
+"%s"
+msgstr ""
+"Download mislukt:\n"
+"%s"
+
+#: plugin.py:3501
+msgid "Background reset to standard."
+msgstr "Achtergrond teruggezet naar standaard."
+
+#: plugin.py:3518
+msgid "Downloading update, please wait..."
+msgstr "Update downloaden, even geduld..."
+
+#: plugin.py:3541
+msgid ""
+"Update installed.\n"
+"Enigma2 will now restart to load the new version."
+msgstr ""
+"Update geinstalleerd.\n"
+"Enigma2 herstart nu om de nieuwe versie te laden."
+
+#: plugin.py:3547
+#, python-format
+msgid ""
+"Update failed:\n"
+"%s"
+msgstr ""
+"Update mislukt:\n"
+"%s"
+
+#: plugin.py:3688
+msgid ""
+"Whoops!\n"
+"Slow or no Internet connection\n"
+"Please try again"
+msgstr ""
+"Oeps!\n"
+"Trage of geen internetverbinding\n"
+"Probeer het opnieuw"
+
+#: plugin.py:4000
+msgid "Weather data by RainViewer"
+msgstr "Weerdata van RainViewer"
+
+#: plugin.py:4001
+msgid "Radar Screen"
+msgstr "Radarscherm"
+
+#: plugin.py:4004 plugin.py:4160
+msgid "Pause"
+msgstr "Pauze"
+
+#: plugin.py:4017 plugin.py:4130 plugin.py:4135 plugin.py:4180 plugin.py:4281
+#: plugin.py:4299 plugin.py:4303
+#, python-format
+msgid "Map zoom: %s"
+msgstr "Kaartzoom: %s"
+
+#: plugin.py:4037
+msgid "Zoom"
+msgstr "Zoom"
+
+#: plugin.py:4139
+msgid "Please wait..."
+msgstr "Even geduld..."
+
+#: plugin.py:4163
+msgid "Play"
+msgstr "Afspelen"
+
+#: plugin.py:4280
+msgid "Radar niet beschikbaar"
+msgstr "Radar niet beschikbaar"
+
+#: plugin.py:4331
+msgid "Forecast: "
+msgstr "Verwachting: "
+
+#: plugin.py:4331
+msgid "Radar: "
+msgstr "Radar: "
 
 msgid "Mo"
 msgstr "Ma"
@@ -58,95 +758,23 @@ msgstr "Zondag"
 msgid "Belgium"
 msgstr "Belgie"
 
-msgid "Changeable and chance of mist"
-msgstr "Wisselvallig met kans op nevel"
-
-msgid "Changeable cloudy light snowfall"
-msgstr "Wisselend bewolkt lichte sneeuwval"
-
-msgid "Clear and chance of mist"
-msgstr "Helder met kans nevel"
-
-msgid "Clear night"
-msgstr "Heldere nacht"
-
 msgid "Clouds radar"
 msgstr "Wolkenradar"
-
-msgid "Cloudy"
-msgstr "Bewolkt"
-
-msgid "Cloudy and chance of showers"
-msgstr "Bewolkt met kans op buien"
-
-msgid "Download error: Check spelling."
-msgstr "Download fout: Controleer spelling."
 
 msgid "Drizzle"
 msgstr "Motregenradar"
 
-msgid "E"
-msgstr "O"
-
-msgid "Enter cityname e.g. london or london_gb or london-2643743"
-msgstr "Vul stad in b.v. london of london_gb of london-2643743"
-
 msgid "Europe"
 msgstr "Europa"
-
-msgid "Exit"
-msgstr "Terug"
-
-msgid "Favorite Locations"
-msgstr "Favoriete Locaties"
-
-msgid "Feels Like: "
-msgstr "GevoelsTemp: "
 
 msgid "Hail radar"
 msgstr "Hagelradar"
 
-msgid "Heavy clouds"
-msgstr "Zwaar bewolkt"
-
-msgid "Heavy clouds  heavy showers"
-msgstr "Zwaar bewolkt  hevige buien"
-
-msgid "Heavy clouds  thundershowers"
-msgstr "Zwaar bewolkt  onweersbuien"
-
-msgid "Heavy clouds and heavy snowfall"
-msgstr "Zwaar bewolkt en zware sneeuwval"
-
-msgid "Heavy clouds light snowfall"
-msgstr "Zwaar bewolkt lichte sneeuwval"
-
-msgid "Heavy clouds showers possible"
-msgstr "Zwaar bewolkt  buien mogelijk"
-
-msgid "Heavy clouds winter rainfall"
-msgstr "Zwaarbewolkt winterse neerslag"
-
 msgid "Help"
 msgstr "Help"
 
-msgid "Km/h"
-msgstr "Km/u"
-
-msgid "Light cloudy"
-msgstr "Lichte bewolking"
-
 msgid "Local Weather"
 msgstr "WeerInfo"
-
-msgid "Location +"
-msgstr "Locatie +"
-
-msgid "Location -"
-msgstr "Locatie -"
-
-msgid "Location:"
-msgstr "Locatie:"
 
 msgid ""
 "Manual adding Citynumbers:\n"
@@ -168,62 +796,20 @@ msgstr ""
 msgid "Mist radar"
 msgstr "Mistradar"
 
-msgid "Mostly clear"
-msgstr "Overwegend   helder"
-
-msgid "Mostly sunny"
-msgstr "Overwegend   zonnig"
-
-msgid "N"
-msgstr "N"
-
-msgid "NE"
-msgstr "NO"
-
-msgid "NW"
-msgstr "NW"
-
 msgid "Rainfall radar"
 msgstr "Buienradar"
 
 msgid "RainfallRadar & WeatherInfo"
 msgstr "BuienRadar & WeerInfo"
 
-msgid "S"
-msgstr "Z"
-
-msgid "SE"
-msgstr "ZO"
-
-msgid "SW"
-msgstr "ZW"
-
 msgid "Satellite"
 msgstr "Satelliet"
-
-msgid "Showers and chance of thunder"
-msgstr "Buien en kans op onweer"
 
 msgid "Snow radar"
 msgstr "Sneeuwradar"
 
 msgid "Sun radar"
 msgstr "Zonradar"
-
-msgid "Sunny / Clear"
-msgstr "Zonnig / Helder"
-
-msgid "Sunny and chance of mist"
-msgstr "Zon met kans op nevel"
-
-msgid "Sunny and chance of showers"
-msgstr "Zonnig met kans op buien"
-
-msgid "Sunny and chance of thundershowers"
-msgstr "Zon met kans op buien of onweer"
-
-msgid "Sunny few clouds"
-msgstr "Zon met (lichte) bewolking"
 
 msgid "Sunpower-UV"
 msgstr "Zonkracht-UV"
@@ -240,190 +826,52 @@ msgstr "HetWeer"
 msgid "Thunder radar"
 msgstr "Onweerradar"
 
-msgid "W"
-msgstr "W"
-
-msgid "Weather forecast-nl"
-msgstr "Weerbericht"
-
-msgid "Wind direction: "
-msgstr "Windrichting: "
-
 msgid "Back"
 msgstr "Terug"
-
-msgid "Background"
-msgstr "Achtergrond"
-
-msgid "Background reset to standard."
-msgstr "Achtergrond teruggezet naar standaard."
-
-msgid "Choose 2nd location"
-msgstr "Kies 2e locatie"
-
-msgid "Choose 2nd location:"
-msgstr "Kies 2e locatie:"
-
-msgid "Choose background:"
-msgstr "Kies achtergrond:"
-
-msgid "City not found. Press YELLOW to change."
-msgstr "Stad niet gevonden. Druk op GEEL om te wijzigen."
-
-msgid "Compare Locations"
-msgstr "Locaties vergelijken"
-
-msgid "Data error"
-msgstr "Datafout"
-
-msgid "Download error: No response try again"
-msgstr "Download fout: Geen reactie, probeer opnieuw"
-
-msgid "Error fetching data."
-msgstr "Fout bij ophalen data."
-
-msgid "Error loading"
-msgstr "Fout bij laden"
-
-msgid "Extra Icons "
-msgstr "Extra Icons "
-
-msgid "Extreme cold!"
-msgstr "Extreme koude!"
-
-msgid "Extreme heat!"
-msgstr "Extreme hitte!"
-
-msgid "h"
-msgstr "u"
-
-msgid "Heavy rain!"
-msgstr "Hevige regenval!"
-
-msgid "Heavy storm!"
-msgstr "Hevige storm!"
-
-msgid "Icon pack changed.\nThe plugin will restart..."
-msgstr "Iconpakket gewijzigd.\nDe plugin herstart..."
-
-msgid "Loading background image, please wait..."
-msgstr "Achtergrondafbeelding laden, even geduld..."
-
-msgid "Loading..."
-msgstr "Laden..."
-
-msgid "No 2nd location"
-msgstr "Geen 2e locatie"
-
-msgid "No info"
-msgstr "Geen info"
-
-msgid "No saved cities found.\nFirst add cities via the location screen."
-msgstr "Geen opgeslagen steden gevonden.\nVoeg eerst steden toe via het locatiescherm."
-
-msgid "Not found"
-msgstr "Niet gevonden"
-
-msgid "Press YELLOW to choose a 2nd location."
-msgstr "Druk op GEEL om een 2e locatie te kiezen."
-
-msgid "Rain: "
-msgstr "Regen: "
-
-msgid "Select"
-msgstr "Selecteren"
-
-msgid "Settings"
-msgstr "Instellingen"
-
-msgid "Severe cold!"
-msgstr "Strenge koude!"
-
-msgid "Standard"
-msgstr "Standaard"
 
 msgid "Standard (iconpack)"
 msgstr "Standaard (iconpakket)"
 
-msgid "Standard Icons"
-msgstr "Standaard Icons"
-
-msgid "Strong wind!"
-msgstr "Harde wind!"
-
-msgid "Sun: "
-msgstr "Zon: "
-
 msgid "TheWeather_v.%s"
 msgstr "HetWeer_v.%s"
-
-msgid "Very heavy rain!"
-msgstr "Zeer Hevige regen!"
-
-msgid "Warm weather!"
-msgstr "Warm weer!"
-
-msgid "Whoops!\nSlow or no Internet connection\nPlease try again"
-msgstr "Oeps!\nTrage of geen internetverbinding\nProbeer het opnieuw"
-
-msgid "Wind: "
-msgstr "Wind: "
-
-msgid ""
-"Tip!\n"
-"Press the hidden Yellow button in the main menu to open the RainRadar.\n"
-"\n"
-"Press the hidden Green button in the main menu to change the hour interval.\n"
-"\n"
-"Press the hidden Blue button in the main menu to compare two cities.\n"
-"\n"
-"Press OK here to toggle the temperature overlay: %s"
-msgstr ""
-"Tip!\n"
-"Druk op de verborgen Gele knop in het hoofdmenu om de RainRadar te openen.\n"
-"\n"
-"Druk op de verborgen Groene knop in het hoofdmenu om het uurinterval te wijzigen.\n"
-"\n"
-"Druk op de verborgen Blauwe knop in het hoofdmenu om twee steden te vergelijken.\n"
-"\n"
-"Druk hier op OK om de temperatuur-overlay aan/uit te zetten: %s"
 
 msgid "ON"
 msgstr "AAN"
 
-msgid ""
-"Tip!\n"
-"Press the hidden Yellow button in the main menu to open the RainRadar.\n"
-"\n"
-"Press the hidden Green button in the main menu to change the hour interval.\n"
-"\n"
-"Press the hidden Blue button in the main menu to compare two cities.\n"
-"\n"
-"Press OK here to cycle the overlay: %s"
-msgstr ""
-"Tip!\n"
-"Druk op de verborgen Gele knop in het hoofdmenu om de RegenRadar te openen.\n"
-"\n"
-"Druk op de verborgen Groene knop in het hoofdmenu om het uurinterval te wijzigen.\n"
-"\n"
-"Druk op de verborgen Blauwe knop in het hoofdmenu om twee steden te vergelijken.\n"
-"\n"
-"Druk hier op OK om de overlay te doorlopen: %s"
+#~ msgid ""
+#~ "Tip!\n"
+#~ "Press the hidden Yellow button in the main menu to open the RainRadar.\n"
+#~ "\n"
+#~ "Press the hidden Green button in the main menu to change the hour interval.\n"
+#~ "\n"
+#~ "Press the hidden Blue button in the main menu to compare two cities.\n"
+#~ "\n"
+#~ "Press OK here to toggle the temperature overlay: %s"
+#~ msgstr ""
+#~ "Tip!\n"
+#~ "Druk op de verborgen Gele knop in het hoofdmenu om de RainRadar te openen.\n"
+#~ "\n"
+#~ "Druk op de verborgen Groene knop in het hoofdmenu om het uurinterval te wijzigen.\n"
+#~ "\n"
+#~ "Druk op de verborgen Blauwe knop in het hoofdmenu om twee steden te vergelijken.\n"
+#~ "\n"
+#~ "Druk hier op OK om de temperatuur-overlay aan/uit te zetten: %s"
 
-msgid "OFF"
-msgstr "UIT"
-
-msgid "TEMP"
-msgstr "TEMP"
-
-msgid "TEMP+RAIN"
-msgstr "TEMP+REGEN"
-
-msgid "Rain in ~%d min"
-msgstr "Regen over ~%d min"
-
-msgid "Rain stops in ~%d min"
-msgstr "Regen stopt over ~%d min"
-
-msgid "Rain (2h+)"
-msgstr "Regen (2u+)"
+#~ msgid ""
+#~ "Tip!\n"
+#~ "Press the hidden Yellow button in the main menu to open the RainRadar.\n"
+#~ "\n"
+#~ "Press the hidden Green button in the main menu to change the hour interval.\n"
+#~ "\n"
+#~ "Press the hidden Blue button in the main menu to compare two cities.\n"
+#~ "\n"
+#~ "Press OK here to cycle the overlay: %s"
+#~ msgstr ""
+#~ "Tip!\n"
+#~ "Druk op de verborgen Gele knop in het hoofdmenu om de RegenRadar te openen.\n"
+#~ "\n"
+#~ "Druk op de verborgen Groene knop in het hoofdmenu om het uurinterval te wijzigen.\n"
+#~ "\n"
+#~ "Druk op de verborgen Blauwe knop in het hoofdmenu om twee steden te vergelijken.\n"
+#~ "\n"
+#~ "Druk hier op OK om de overlay te doorlopen: %s"
