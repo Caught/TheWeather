@@ -1,4 +1,4 @@
-#v.5.43
+#v.5.53
 import os
 import io
 import sys
@@ -10,6 +10,7 @@ import gettext
 import datetime
 import threading
 import zipfile
+import re
 from enigma import gRGB
 from enigma import eTimer
 from enigma import ePoint
@@ -18,6 +19,7 @@ from Screens.Screen import Screen
 from Components.Label import Label
 from time import strftime, localtime
 from enigma import ePicLoad, getDesktop
+from enigma import ePoint, eSize
 from Components.MenuList import MenuList
 from Components.Language import language
 from Screens.MessageBox import MessageBox
@@ -32,6 +34,31 @@ from Components.MultiContent import MultiContentEntryText
 from Components.ActionMap import ActionMap, HelpableActionMap
 from Tools.Directories import resolveFilename, SCOPE_PLUGINS, SCOPE_LANGUAGE
 from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_LEFT, RT_HALIGN_CENTER, RT_VALIGN_CENTER
+from Components.config import config, configfile, ConfigSubsection, ConfigSelection, ConfigYesNo, ConfigText, getConfigListEntry
+from Components.ConfigList import ConfigListScreen
+
+config.plugins.TheWeather = ConfigSubsection()
+config.plugins.TheWeather.windunit = ConfigSelection(default="kmh", choices=[("kmh", "km/h"), ("ms", "m/s")])
+config.plugins.TheWeather.beaufort = ConfigYesNo(default=True)
+config.plugins.TheWeather.dateformat = ConfigSelection(default="slash", choices=[("slash", "DD/MM/YY"), ("dot", "DD.MM.YY")])
+config.plugins.TheWeather.refreshInterval = ConfigSelection(default="10", choices=[("10", "10 min"), ("15", "15 min"), ("30", "30 min"), ("60", "60 min")])
+config.plugins.TheWeather.mainmenu = ConfigYesNo(default=True)
+config.plugins.TheWeather.unitC = ConfigYesNo(default=False)
+config.plugins.TheWeather.autoCycle = ConfigSelection(default="60", choices=[("0", "Off"), ("60", "1 min"), ("120", "2 min")])
+MA_COUNTRIES = [("andorra", "Andorra"), ("austria", "Austria"), ("belgium", "Belgium"),
+                ("bosnia-herzegovina", "Bosnia and Herzegovina"), ("bulgaria", "Bulgaria"), ("croatia", "Croatia"),
+                ("cyprus", "Cyprus"), ("czechia", "Czechia"), ("denmark", "Denmark"), ("estonia", "Estonia"),
+                ("finland", "Finland"), ("france", "France"), ("germany", "Germany"), ("greece", "Greece"),
+                ("hungary", "Hungary"), ("iceland", "Iceland"), ("ireland", "Ireland"), ("israel", "Israel"),
+                ("italy", "Italy"), ("latvia", "Latvia"), ("lithuania", "Lithuania"), ("luxembourg", "Luxembourg"),
+                ("malta", "Malta"), ("moldova", "Moldova"), ("montenegro", "Montenegro"),
+                ("netherlands", "Netherlands"), ("republic-of-north-macedonia", "North Macedonia"),
+                ("norway", "Norway"), ("poland", "Poland"), ("portugal", "Portugal"), ("romania", "Romania"),
+                ("serbia", "Serbia"), ("slovakia", "Slovakia"), ("slovenia", "Slovenia"), ("spain", "Spain"),
+                ("sweden", "Sweden"), ("switzerland", "Switzerland"), ("ukraine", "Ukraine"),
+                ("united-kingdom", "United Kingdom")]
+config.plugins.TheWeather.maCountry = ConfigSelection(default="off", choices=[("off", "Off")] + MA_COUNTRIES)
+config.plugins.TheWeather.maRegion = ConfigText(default="all")
 
 # add Lululla
 PY3 = False
@@ -60,6 +87,16 @@ def safeStr(value):
 def stripCoords(value):
     return safeStr(value).split("|", 1)[0]
 
+def _urlQuote(text):
+    
+    try:
+        from urllib.parse import quote
+    except ImportError:
+        from urllib import quote
+    if not PY3 and isinstance(text, unicode):
+        text = text.encode("utf-8")
+    return quote(text, safe="")
+
 def toStr(s):
     if sys.version_info[0] < 3 and isinstance(s, unicode):
         return s.encode("utf-8")
@@ -78,7 +115,7 @@ def getCoordsFromEntry(value):
             return None, None
     return None, None
 
-version = '5.43'
+version = '5.53'
 lang = language.getLanguage()
 os.environ["LANGUAGE"] = lang[:2]
 gettext.bindtextdomain("enigma2", resolveFilename(SCOPE_LANGUAGE))
@@ -95,8 +132,22 @@ CFG_DIR = "/etc/enigma2/TheWeather"
 _weatherCache = {}
 _weatherFetchTime = None
 _WEATHER_CACHE_TTL = 5 * 60  # 5 min
-AUTO_REFRESH_SECONDS = 10 * 60  # hoofdscherm herlaadt zichzelf als de data ouder is dan dit
+AUTO_REFRESH_SECONDS = 10 * 60  # Mainscreen relaod
 COMPARE_ROTATE_SECONDS = 10
+
+def _autoRefreshSeconds():
+    try:
+        return int(config.plugins.TheWeather.refreshInterval.value) * 60
+    except Exception:
+        return AUTO_REFRESH_SECONDS
+
+def _unitC():
+    try:
+        if sz_w > 1800 and config.plugins.TheWeather.unitC.value:
+            return "C"
+    except Exception:
+        pass
+    return ""
 
 def _weatherCacheGet(key):
     item = _weatherCache.get(key)
@@ -240,6 +291,11 @@ def S(v):
 WQHD = SKIN_FACTOR != 1.0
 
 def scaleSkin(skin):
+    try:
+        if config.plugins.TheWeather.dateformat.value == "dot":
+            skin = skin.replace("Format:%a %d/%m/%y", "Format:%a %d.%m.%y")
+    except Exception:
+        pass
     if SKIN_FACTOR == 1.0:
         return skin
     import re
@@ -262,18 +318,14 @@ def scaleSkin(skin):
             return tag[:-2].rstrip() + ' scale="1"/>'
         return tag
     skin = re.sub(r'<(?:ePixmap|widget)\b[^>]*/>', _addScale, skin)
-    # Selection bars are fixed-size bitmaps (list97563.png = 975x63, list65043.png = 650x43,
-    # list10030.png = 100x30 ...) and the row items are not scaled, so keep the list width equal
-    # to the bitmap width. Otherwise the part of the row that the bitmap does not cover is
-    # filled with the default selection colour (two-colour bar on WQHD/4K).
+    
     def _nativeListWidth(m):
         tag = m.group(0)
         mm = re.search(r'selectionPixmap="[^"]*list(\d+?)(\d\d)\.png"', tag)
         if not mm:
             return tag
         tag = re.sub(r'size="(\d+),(\d+)"', lambda z: 'size="%s,%s"' % (mm.group(1), z.group(2)), tag, 1)
-        # Radar zoom list: the 40px row is taller than the 30px bar bitmap, so the strip below the
-        # bitmap showed the default selection colour. Use the bitmap colour (same purple as the city bar).
+        
         if 'name="zoomList"' in tag and 'backgroundColorSelected' not in tag:
             tag = tag[:-2].rstrip() + ' backgroundColorSelected="#0025009a"/>'
         return tag
@@ -313,7 +365,7 @@ def getLocWeer(iscity=None):
     except Exception as e:
         print("[TheWeather] getLocWeer: primaire lookup mislukt, fallback:", e)
         try:
-            snewy = mydata.replace(" ", "%20").split("_")
+            snewy = mydata.split("_")
             countycodenewy = ""
             citynamenewy = snewy[0]
             if len(snewy) >= 2:
@@ -323,7 +375,7 @@ def getLocWeer(iscity=None):
             cookie_jar = cookielib.CookieJar()
             opener = urllib2.build_opener(urllib2.HTTPCookieProcessor(cookie_jar))
             urllib2.install_opener(opener)
-            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + citynamenewy, data=None, headers=headers)
+            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + _urlQuote(citynamenewy), data=None, headers=headers)
             handler = urllib2.urlopen(req, timeout=15)
             antw = handler.read()
             # add Lululla edit end
@@ -408,7 +460,7 @@ def getLocWeerFor(inputCity):
             cookie_jar = cookielib.CookieJar()
             opener = urllib2.build_opener(urllib2.HTTPCookieProcessor(cookie_jar))
             urllib2.install_opener(opener)
-            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + citynamenewy.replace(" ", "%20"), data=None, headers=headers)
+            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + _urlQuote(citynamenewy), data=None, headers=headers)
             handler = urllib2.urlopen(req, timeout=15)
             antw = handler.read()
             staddata = json.loads(antw)
@@ -768,11 +820,21 @@ def kmh_to_beaufort(kmh):
 
 
 def windspeed_with_beaufort(kmh):
-    
+    try:
+        unit = config.plugins.TheWeather.windunit.value
+        showBft = config.plugins.TheWeather.beaufort.value
+    except Exception:
+        unit, showBft = "kmh", True
     bft = kmh_to_beaufort(kmh)
     if bft is None:
         return str(kmh) + " km/h"
-    return "%s km/h (Bft %s)" % (kmh, bft)
+    if unit == "ms":
+        speed = "%.1f m/s" % (float(kmh) / 3.6)
+    else:
+        speed = "%s km/h" % kmh
+    if showBft:
+        return "%s (Bft %s)" % (speed, bft)
+    return speed
 
 
 def localWeatherAlert(dayData):
@@ -829,6 +891,263 @@ def localWeatherAlert(dayData):
     _prio, kleur, tekst = kandidaten[0]
     return kleur, tekst
 
+# ---------------------------------------------------------------------------
+# Official weather warnings: MeteoAlarm (EUMETNET), legacy Atom feed per country
+# Content: EUMETNET/MeteoAlarm, licensed under terms equivalent to CC BY 4.0
+# ---------------------------------------------------------------------------
+MA_FEED_URL = "https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-"
+MA_CACHE_TTL = 15 * 60
+_MA_NS = {"a": "http://www.w3.org/2005/Atom", "cap": "urn:oasis:names:tc:emergency:cap:1.2"}
+_MA_LEVEL = {"yellow": 1, "orange": 2, "red": 3}
+_MA_SEV = {"moderate": "yellow", "severe": "orange", "extreme": "red"}
+_maCache = {}          # country -> (fetch time, list of warnings)
+_maBusy = {}           # country -> True while a download thread runs
+_maStamp = [0]         # changes after every successful download
+
+
+def _maIsoToTs(s):
+    # "2026-12-22T08:00:00+00:00" -> UTC timestamp
+    try:
+        import calendar
+        s = (s or "").strip()
+        ts = calendar.timegm(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S"))
+        m = re.search(r"([+-])(\d\d):?(\d\d)$", s[19:])
+        if m:
+            off = int(m.group(2)) * 3600 + int(m.group(3)) * 60
+            ts = ts - off if m.group(1) == "+" else ts + off
+        return ts
+    except Exception:
+        return None
+
+
+def _maUnescape(t):
+    t = t or ""
+    for _i in range(2):
+        t = t.replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
+    return t.strip()
+
+
+def parseMeteoalarm(xmldata, now=None):
+    # returns (warnings still valid at 'now', {EMMA_ID: region name})
+    import xml.etree.ElementTree as ET
+    if now is None:
+        now = time.time()
+    root = ET.fromstring(xmldata)
+    warnings, regions = [], {}
+    titleRe = re.compile(r"^\s*(Yellow|Orange|Red)\s+(.*?)\s*Warning\b", re.I)
+    for e in root.findall("a:entry", _MA_NS):
+        try:
+            gid = (e.findtext("cap:geocode/a:value", "", _MA_NS) or e.findtext("cap:geocode/value", "", _MA_NS)).strip()
+            area = _maUnescape(e.findtext("cap:areaDesc", "", _MA_NS))
+            if gid:
+                regions[gid] = area
+            if e.findtext("cap:status", "Actual", _MA_NS).strip().lower() != "actual":
+                continue
+            if e.findtext("cap:message_type", "", _MA_NS).strip().lower() == "cancel":
+                continue
+            exp = _maIsoToTs(e.findtext("cap:expires", "", _MA_NS))
+            if exp is None or exp <= now:
+                continue
+            onset = _maIsoToTs(e.findtext("cap:onset", "", _MA_NS) or e.findtext("cap:effective", "", _MA_NS)) or now
+            m = titleRe.match(_maUnescape(e.findtext("a:title", "", _MA_NS)))
+            if m:
+                colour, kind = m.group(1).lower(), m.group(2).strip()
+            else:
+                colour, kind = _MA_SEV.get(e.findtext("cap:severity", "", _MA_NS).strip().lower(), ""), ""
+            if colour not in _MA_LEVEL:
+                continue
+            warnings.append({"id": gid, "area": area, "colour": colour, "level": _MA_LEVEL[colour],
+                             "kind": kind, "onset": onset, "expires": exp})
+        except Exception as ex:
+            print("[TheWeather] Meteoalarm entry error:", ex)
+    return warnings, regions
+
+# Regions known in advance (matched by name, because a feed only lists regions with warnings)
+MA_PRESET_REGIONS = {
+    "belgium": [
+        ("West-Vlaanderen", "west-vlaanderen|flandre occidentale|west flanders"),
+        ("Oost-Vlaanderen", "oost-vlaanderen|flandre orientale|east flanders"),
+        ("Antwerpen", "antwerpen|anvers|antwerp"),
+        ("Limburg", "limburg|limbourg"),
+        ("Vlaams-Brabant", "vlaams-brabant|brabant flamand|flemish brabant"),
+        ("Brussel", "brussel|bruxelles|brussels|brussel-hoofdstad|bruxelles-capitale"),
+        ("Waals-Brabant", "waals-brabant|brabant wallon|walloon brabant"),
+        ("Henegouwen", "henegouwen|hainaut"),
+        ("Namen", "namen|namur"),
+        ("Luik", "luik|liege"),
+        ("Luxemburg", "luxemburg|luxembourg"),
+        ("Kust", "kust|cote|coast"),
+    ],
+}
+
+
+def _maNorm(text):
+    
+    try:
+        import unicodedata
+        if not PY3 and not isinstance(text, unicode):
+            text = text.decode("utf-8", "ignore")
+        text = unicodedata.normalize("NFKD", text)
+        text = "".join(c for c in text if not unicodedata.combining(c))
+    except Exception:
+        pass
+    return re.sub(r"[^a-z]", "", text.lower())
+
+
+def _maMatchRegion(w, regionId):
+    if not regionId:
+        return True
+    if regionId.startswith("name:"):
+        names = [_maNorm(n) for n in regionId[5:].split("|")]
+        return _maNorm(w["area"]) in names
+    return w["id"] == regionId
+
+def pickMeteoalarm(warnings, regionId, now=None, horizon=24 * 3600):
+    # most important warning for one region ("" = whole country):
+    # active now first, otherwise the one starting first within 'horizon'
+    if now is None:
+        now = time.time()
+    best = {}
+    for w in warnings:
+        if not _maMatchRegion(w, regionId):
+            continue
+        if w["onset"] > now + horizon:
+            continue
+        key = (w["id"], w["kind"], w["onset"] <= now)
+        cur = best.get(key)
+        if cur is None or (w["level"], -w["onset"]) > (cur["level"], -cur["onset"]):
+            best[key] = w
+    if not best:
+        return None
+    lst = sorted(best.values(), key=lambda w: (w["onset"] <= now, w["level"], -w["onset"]), reverse=True)
+    top = dict(lst[0])
+    top["others"] = []
+    seen = [(top["kind"], top["onset"] <= now)]
+    for w in lst[1:]:
+        k = (w["kind"], w["onset"] <= now)
+        if k not in seen:
+            seen.append(k)
+            top["others"].append(w)
+    top["count"] = 1 + len(top["others"])
+    return top
+
+
+def _maRegionFile(country):
+    return CFG_DIR + "/TheWeather_maregions_" + country + ".cfg"
+
+
+def meteoalarmRegions(country):
+    # regions seen so far for this country (a feed only lists regions that have warnings)
+    regions = {}
+    try:
+        for line in readLines(_maRegionFile(country)):
+            if "|" in line:
+                gid, name = line.split("|", 1)
+                regions[gid.strip()] = name.strip()
+    except Exception:
+        pass
+    return regions
+
+
+def _maSaveRegions(country, newRegions):
+    try:
+        regions = meteoalarmRegions(country)
+        if all(regions.get(k) == v for k, v in newRegions.items()):
+            return
+        regions.update(newRegions)
+        if not os.path.isdir(CFG_DIR):
+            os.makedirs(CFG_DIR)
+        with io.open(_maRegionFile(country), "w", encoding="utf-8") as f:
+            for gid in sorted(regions):
+                name = regions[gid]
+                if not PY3 and not isinstance(name, unicode):
+                    name = name.decode("utf-8", "ignore")
+                f.write(u"%s|%s\n" % (gid, name))
+    except Exception as e:
+        print("[TheWeather] Meteoalarm region save error:", e)
+
+
+def _maWorker(country):
+    try:
+        req = urllib2.Request(MA_FEED_URL + country, data=None, headers={"User-Agent": "TheWeather Enigma2 plugin"})
+        handler = urllib2.urlopen(req, timeout=15)
+        data = handler.read()
+        handler.close()
+        warnings, regions = parseMeteoalarm(data)
+        _maCache[country] = (time.time(), warnings)
+        _maSaveRegions(country, regions)
+        _maStamp[0] += 1
+        print("[TheWeather] Meteoalarm %s: %d valid warnings" % (country, len(warnings)))
+    except Exception as e:
+        print("[TheWeather] Meteoalarm download error:", e)
+        # keep old data, but try again in 5 minutes instead of on every call
+        old = _maCache.get(country, (0, []))[1]
+        _maCache[country] = (time.time() - MA_CACHE_TTL + 300, old)
+    _maBusy[country] = False
+
+
+def meteoalarmRefresh(country=None, force=False):
+    # starts a download in the background when the data is older than MA_CACHE_TTL
+    if country is None:
+        country = config.plugins.TheWeather.maCountry.value
+    if not country or country == "off" or _maBusy.get(country):
+        return
+    if not force and time.time() - _maCache.get(country, (0, []))[0] < MA_CACHE_TTL:
+        return
+    _maBusy[country] = True
+    t = threading.Thread(target=_maWorker, args=(country,))
+    t.daemon = True
+    t.start()
+
+
+_MA_KINDS = {
+    "wind": "Wind", "rain": "Rain", "thunderstorm": "Thunderstorm", "thunderstorms": "Thunderstorm",
+    "snowice": "Snow/ice", "snow": "Snow/ice", "ice": "Snow/ice", "fog": "Fog",
+    "extremehightemperature": "Heat", "hightemperature": "Heat",
+    "extremelowtemperature": "Cold", "lowtemperature": "Cold",
+    "coastalevent": "Coastal event", "forestfire": "Forest fire", "avalanche": "Avalanches",
+    "avalanches": "Avalanches", "rainflood": "Flooding", "flood": "Flooding", "flooding": "Flooding",
+}
+
+def _maKindText(kind):
+    key = re.sub(r"[^a-z]", "", (kind or "").lower())
+    if key in _MA_KINDS:
+        return _(_MA_KINDS[key])
+    return toStr(kind) or _("Warning")
+
+def _maLine(w, now):
+    kind = _maKindText(w["kind"])
+    if w["onset"] <= now:
+        lt = time.localtime(w["expires"])
+        word = _("until")
+    else:
+        lt = time.localtime(w["onset"])
+        word = _("from")
+    hhmm = time.strftime("%H:%M", lt)
+    if lt.tm_yday != time.localtime(now).tm_yday:
+        hhmm = _(time.strftime("%a", lt)) + " " + hhmm
+    return "%s %s %s" % (kind, word, hhmm)
+
+
+def meteoalarmAlert():
+    # (colour, text) for the main screen, or ("", "") when there is no official warning
+    country = config.plugins.TheWeather.maCountry.value
+    if country == "off":
+        return "", ""
+    meteoalarmRefresh(country)
+    region = config.plugins.TheWeather.maRegion.value
+    if region == "all":
+        region = ""
+    w = pickMeteoalarm(_maCache.get(country, (0, []))[1], region)
+    if not w:
+        return "", ""
+    now = time.time()
+    text = _maLine(w, now)
+    for o in w["others"][:2]:
+        text += "\n" + _maLine(o, now)
+    if len(w["others"]) > 2:
+        text += " (+%d)" % (len(w["others"]) - 2)
+    return w["colour"], text
 
 def checkInternet():
     try:
@@ -871,8 +1190,8 @@ class sevendays(Screen):
             peocpic = "temphot.png"
         else:
             peocpic = "tempeven.png"
-        peocpichd = """<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/%s" position="1112,143" size="90,80" zPosition="2" transparent="0" alphatest="blend"/>""" % (peocpic)
-        peocpicsd = """<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/%s" position="752,99" size="60,53" scale="1" zPosition="2" transparent="0" alphatest="on"/>""" % (peocpic)
+        peocpichd = """<widget name="temptrend" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/%s" position="1112,143" size="90,80" zPosition="2" alphatest="blend"/>""" % (peocpic)
+        peocpicsd = """<widget name="temptrend" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/%s" position="752,99" size="60,53" scale="1" zPosition="2" alphatest="on"/>""" % (peocpic)
         if sz_w > 1800:
             for day in range(0, 7):
                 uurcount = 0
@@ -909,7 +1228,7 @@ class sevendays(Screen):
                 dayinfoblok += """
                     <widget name="bigWeerIcon1""" + str(day) + """" position="636,102" size="150,150" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconbighd/""" + str(dataUrr) + """.png" zPosition="3" alphatest="blend"/>
                     <widget name="bigDirIcon1""" + str(day) + """" position="1170,343" size="42,42" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/""" + str(windkracht) + """.png" zPosition="1" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(losticon) + """.png" position=\"""" + str(131 + (248 * day)) + """,498" size="72,72" zPosition="3" transparent="0" alphatest="blend"/>
+                    <widget name="dayIconSmall""" + str(day) + """" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(losticon) + """.png" position=\"""" + str(131 + (248 * day)) + """,498" size="72,72" zPosition="3" alphatest="blend"/>
                     <widget render="Label" source="smallday2""" + str(day) + """" position=\"""" + str(138 + (248 * day)) + """,461" size="135,40" zPosition="3" valign="center" halign="left" font="Regular;34" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="maxtemp2""" + str(day) + """" position=\"""" + str(130 + (248 * day)) + """,571" size="90,54" zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2" />
                     <widget render="Label" source="minitemp2""" + str(day) + """" position=\"""" + str(240 + (248 * day)) + """,587" size="90,36" zPosition="3" valign="center" halign="left" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
@@ -924,17 +1243,15 @@ class sevendays(Screen):
                 self["minitemp2" + str(day)] = StaticText()
                 self["weertype2" + str(day)] = StaticText()
                 self["sunriselab" + str(day)] = StaticText()
-                for slotIdx in range(0, min(8, len(dataUrr))):
-                    data = dataUrr[slotIdx]
-                    dayinfoblok += """<widget name="dayIcon""" + str(day) + "" + str(uurcount) + """" position=\"""" + str(120 + (216 * uurcount)) + """,749" size="72,72" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/"""+data["iconcode"]+""".png" zPosition="1" alphatest="blend"/>"""
-                    uurcount += 1
-                    self["dayIcon" + str(day) + str(uurcount)] = Pixmap()
+                for slotIdx in range(0, 8):
+                    code = dataUrr[slotIdx]["iconcode"] if slotIdx < len(dataUrr) else "na"
+                    dayinfoblok += """<widget name="dayIcon""" + str(day) + str(slotIdx) + """" position=\"""" + str(120 + (216 * slotIdx)) + """,749" size="72,72" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + code + """.png" zPosition="1" alphatest="blend"/>"""
 
             for uur in range(0, 8):
                 slotNr = uur
                 dayinfoblok += """<widget name="vlakuur""" + str(slotNr) + """" position=\"""" + str(98 + (216 * slotNr)) + """,736" size="191,305" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/patches/vlak_uur.png" zPosition="0" alphatest="blend"/>"""
                 dayinfoblok += """
-                    <widget render="Label" source="dayhour3""" + str(uur) + """" position=\"""" + str(225 + (216 * uur)) + """,757" size="65,42" zPosition="3" valign="center" halign="left" font="Regular;33" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                    <widget render="Label" source="dayhour3""" + str(uur) + """" position=\"""" + str(193 + (216 * uur)) + """,757" size="90,42" zPosition="3" valign="center" halign="right" font="Regular;33" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="daytemp3""" + str(uur) + """" position=\"""" + str(120 + (216 * uur)) + """,820" size="180,54" zPosition="3" valign="center" halign="left" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="sunpercent3""" + str(uur) + """" position=\"""" + str(168 + (216 * uur)) + """,883" size="123,32" zPosition="3" valign="center" halign="left" font="Regular;27" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="daypercent3""" + str(uur) + """" position=\"""" + str(168 + (216 * uur)) + """,922" size="120,30" zPosition="3" valign="center" halign="left" font="Regular;27" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
@@ -968,12 +1285,10 @@ class sevendays(Screen):
                     <widget render="Label" source="bigweathertype1" position="870,298" size="480,40" zPosition="3" valign="center" halign="left" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="GevoelsTemp1" position="870,250" size="354,40" zPosition="3" valign="center" halign="left" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="winddir1" position="870,346" size="345,40" zPosition="3" valign="center" halign="left" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <widget name="weatheralertbg1" position="1322,240" size="588,72" zPosition="2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/alert/vlak_alert.png" alphatest="on"/>
+                    <widget name="weatheralertbg1" position="1322,240" size="588,144" zPosition="2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/alert/vlak_alert.png" alphatest="blend"/>
                     <widget name="weatheralerticon1" position="1332,244" size="64,64" zPosition="4" alphatest="blend" transparent="1"/>
-                    <widget name="weatheralert1" position="1440,244" size="576,64" zPosition="3" valign="center" halign="left" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>""" + peocpichd + dayinfoblok + """
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/buttonx.png" position="1604,46" size="54,54" zPosition="3" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/menubutton.png" position="1423,46" size="90,54" zPosition="3" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/okbutton.png" position="1531,46" size="54,54" zPosition="3" alphatest="blend"/>
+                    <widget name="weatheralert1" position="1430,244" size="470,64" zPosition="3" valign="center" halign="left" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>""" + peocpichd + dayinfoblok + """
+                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/menubuttons.png" position="1423,46" size="254,54" zPosition="3" alphatest="blend"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/red34.png" position="98,1046" size="26,26" alphatest="blend"/>
                     <widget name="key_red" position="132,1040" size="320,36" zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" shadowColor="black" shadowOffset="-2,-2" transparent="1"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/green34.png" position="530,1046" size="26,26" alphatest="blend"/>
@@ -1019,7 +1334,7 @@ class sevendays(Screen):
                 dayinfoblok += """
                     <widget name="bigWeerIcon1""" + str(day) + """" position="422,76" size="100,100" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconbighd/""" + str(dataUrr) + """.png" zPosition="3" alphatest="blend"/>
                     <widget name="bigDirIcon1""" + str(day) + """" position="778,234" size="28,28" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/windhd/""" + str(windkracht) + """.png" zPosition="1" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(losticon) + """.png" position=\"""" + str(87 + (165 * day)) + """,328" size="48,48" scale="1" zPosition="3" transparent="0" alphatest="blend"/>
+                    <widget name="dayIconSmall""" + str(day) + """" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(losticon) + """.png" position=\"""" + str(87 + (165 * day)) + """,328" size="48,48" scale="1" zPosition="3" alphatest="blend"/>
                     <widget render="Label" source="smallday2""" + str(day) + """" position=\"""" + str(92 + (165 * day)) + """,302" size="90,24" zPosition="3" valign="center" halign="left" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="maxtemp2""" + str(day) + """" position=\"""" + str(92 + (165 * day)) + """,376" size="60,36" zPosition="3" font="Regular;32" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2" />
                     <widget render="Label" source="minitemp2""" + str(day) + """" position=\"""" + str(160 + (165 * day)) + """,389" size="32,22" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
@@ -1034,17 +1349,15 @@ class sevendays(Screen):
                 self["minitemp2" + str(day)] = StaticText()
                 self["weertype2" + str(day)] = StaticText()
                 self["sunriselab" + str(day)] = StaticText()
-                for slotIdx in range(0, min(8, len(dataUrr))):
-                    data = dataUrr[slotIdx]
-                    dayinfoblok += """<widget name="dayIcon""" + str(day) + "" + str(uurcount) + """" position=\"""" + str(80 + (144 * uurcount)) + """,494" size="48,48" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/"""+data["iconcode"]+""".png" zPosition="1" alphatest="blend"/>"""
-                    uurcount += 1
-                    self["dayIcon" + str(day) + str(uurcount)] = Pixmap()
+                for slotIdx in range(0, 8):
+                    code = dataUrr[slotIdx]["iconcode"] if slotIdx < len(dataUrr) else "na"
+                    dayinfoblok += """<widget name="dayIcon""" + str(day) + str(slotIdx) + """" position=\"""" + str(80 + (144 * slotIdx)) + """,494" size="48,48" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + code + """.png" zPosition="1" alphatest="blend"/>"""
 
             for uur in range(0, 8):
                 slotNr = uur
                 dayinfoblok += """<widget name="vlakuur""" + str(slotNr) + """" position=\"""" + str(64 + (144 * slotNr)) + """,489" size="129,205" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/patches/vlak_uursd.png" zPosition="0" alphatest="blend"/>"""
                 dayinfoblok += """
-                    <widget render="Label" source="dayhour3""" + str(uur) + """" position=\"""" + str(146 + (144 * uur)) + """,506" size="42,28" zPosition="3" valign="center" halign="left" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                    <widget render="Label" source="dayhour3""" + str(uur) + """" position=\"""" + str(124 + (144 * uur)) + """,506" size="60,28" zPosition="3" valign="center" halign="right" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="daytemp3""" + str(uur) + """" position=\"""" + str(80 + (144 * uur)) + """,540" size="120,36" zPosition="3" valign="center" halign="left" font="Regular;32" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="sunpercent3""" + str(uur) + """" position=\"""" + str(112 + (144 * uur)) + """,580" size="82,21" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="daypercent3""" + str(uur) + """" position=\"""" + str(112 + (144 * uur)) + """,606" size="80,20" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
@@ -1078,12 +1391,10 @@ class sevendays(Screen):
                     <widget render="Label" source="bigweathertype1" position="565,208" size="320,30" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="GevoelsTemp1" position="565,176" size="236,30" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="winddir1" position="565,240" size="230,30" zPosition="3" valign="center" halign="left" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <widget name="weatheralertbg1"   position="877,162"  size="398,48"  zPosition="2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/alert/vlak_alertsd.png" alphatest="on"/>
+                    <widget name="weatheralertbg1"   position="877,162"  size="398,96"  zPosition="2" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/alert/vlak_alertsd.png" alphatest="on"/>
                     <widget name="weatheralerticon1" position="883,165"  size="42,42"   zPosition="4" alphatest="blend" transparent="1"/>
-                    <widget name="weatheralert1" position="955,165"  size="340,42"  zPosition="3" valign="center" halign="left" font="Regular;32" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>""" + peocpicsd + dayinfoblok + """
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/buttonsdx.png" position="1070,29" size="36,36" zPosition="3" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/menubuttonsd.png" position="949,29" size="60,36" zPosition="3" alphatest="blend"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/okbuttonsd.png" position="1021,29" size="36,36" zPosition="3" alphatest="blend"/>
+                    <widget name="weatheralert1" position="948,165" size="317,42" zPosition="3" valign="center" halign="left" font="Regular;32" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>""" + peocpicsd + dayinfoblok + """
+                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/menubuttons.png" position="949,29" size="169,36" zPosition="3" alphatest="blend" scale="1"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/red18.png" position="65,698" size="18,18" alphatest="blend"/>
                     <widget name="key_red" position="88,694" size="270,24" zPosition="3" font="Regular;22" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" shadowColor="black" shadowOffset="-2,-2" transparent="1"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/green18.png" position="353,698" size="18,18" alphatest="blend"/>
@@ -1096,6 +1407,9 @@ class sevendays(Screen):
 
         self["city1"] = StaticText()
         self["city1"].text = str(citynamedisplay)
+        self["temptrend"] = Pixmap()
+        for day in range(0, 7):
+            self["dayIconSmall" + str(day)] = Pixmap()
         self["bigtemp1"] = StaticText()
         self["bigweathertype1"] = StaticText()
         self["GevoelsTemp1"] = StaticText()
@@ -1170,13 +1484,13 @@ class sevendays(Screen):
                     info1 += _(str(strftime("%A", localtime(unixtimecode))).title()[:2])
                     info1 += str(strftime(" %d", localtime(unixtimecode)))
                 if dagen.get("mintemp"):
-                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemp"])) + DEG
+                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemp"])) + DEG + _unitC()
                 elif dagen.get("mintemperature"):
-                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemperature"])) + DEG
+                    info2 += '{:>2}'.format(str("%.0f" % dagen["mintemperature"])) + DEG + _unitC()
                 if dagen.get("maxtemp"):
-                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemp"])) + DEG
+                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemp"])) + DEG + _unitC()
                 elif dagen.get("maxtemperature"):
-                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemperature"])) + DEG
+                    info3 += '{:>2}'.format(str("%.0f" % dagen["maxtemperature"])) + DEG + _unitC()
 
                 self["smallday2" + str(day-1)].text = info1
                 self["maxtemp2" + str(day-1)].text = info3
@@ -1186,13 +1500,32 @@ class sevendays(Screen):
             self["sunriselab"] = StaticText()
             self["sunriselab"].text = sunrise+" - "+sunset
             self["myActionMap"] = ActionMap(["SetupActions", "MenuActions", "ColorActions"], {"menu": self.KeyMenu, "left": self.left, "right": self.right, "cancel": self.cancel, "red": self.cancel, "ok": self.fourteendays, "green": self.toggleHourStep, "yellow": self.openRadar, "blue": self.openTwoLocations}, -1)
+            if _unitC():
+                import re
+                def _fixDayTemp(m):
+                    tag = m.group(0)
+                    if 'source="maxtemp2' in tag:
+                        return tag.replace('size="90,54"', 'size="120,54"', 1)
+                    n = int(re.search(r'source="minitemp2(\d+)"', tag).group(1))
+                    return re.sub(r'position="\d+,(\d+)"', lambda z: 'position="%d,%s"' % (250 + 248 * n, z.group(1)), tag, count=1)
+                skin = re.sub(r'<widget render="Label" source="(?:max|mini)temp2\d+"[^>]*/>', _fixDayTemp, skin)            
             self.skin = scaleSkin(skin)
             self.updateFrameselect()
-                
+        
+        self["sunMoonActions"] = ActionMap(["EPGSelectActions"], {"info": self.openSunMoon}, -1)        
+        self["locationActions"] = ActionMap(["DirectionActions"], {"up": self.prevLocation, "down": self.nextLocation}, -1)        
         self.alertFixTimer = eTimer()
         self._alertFixTimer_conn = safeTimerCallback(self.alertFixTimer, self.updateFrameselect)
         self.alertFixTimer.start(200, True)
-
+        # MeteoAlarm: fetch in the background and refresh the alert line when the data arrives
+        self._maSeen = _maStamp[0]
+        self._maPolls = 0
+        self.maTimer = eTimer()
+        self._maTimer_conn = safeTimerCallback(self.maTimer, self._maPoll)
+        self.onClose.append(self.maTimer.stop)
+        if config.plugins.TheWeather.maCountry.value != "off":
+            meteoalarmRefresh()
+            self.maTimer.start(1000, False)
         self._autoRefreshClosed = False
         self._needsReopen = False
         self._refreshBusy = False
@@ -1202,9 +1535,22 @@ class sevendays(Screen):
         self._refreshCheckConn = safeTimerCallback(self._refreshCheckTimer, self._autoRefreshCheck)
         self._refreshPollTimer = eTimer()
         self._refreshPollConn = safeTimerCallback(self._refreshPollTimer, self._autoRefreshPoll)
+        self._switchResult = None
+        self._switchTarget = None
+        self._oldUpdateText = ""
+        self._switchPollTimer = eTimer()
+        self._switchPollConn = safeTimerCallback(self._switchPollTimer, self._switchPoll)
+        self.onClose.append(self._switchPollTimer.stop)        
         self._refreshCheckTimer.start(60 * 1000, False)
         self.onClose.append(self._stopAutoRefresh)
-
+        self._idleTimer = eTimer()
+        self._idleConn = safeTimerCallback(self._idleTimer, self._startCycle)
+        self._cycleTimer = eTimer()
+        self._cycleConn = safeTimerCallback(self._cycleTimer, self._cycleStep)
+        self.onExecBegin.append(self._resetIdle)
+        self.onExecEnd.append(self._stopCycle)
+        self.onClose.append(self._stopCycle)
+        
     def _cleanupPicload(self):
         if hasattr(self, "timer") and self.timer:
             try:
@@ -1243,6 +1589,7 @@ class sevendays(Screen):
         return result
 
     def toggleHourStep(self):
+        self._resetIdle()        
         if self.hourStep == 1:
             self.hourStep = 2
         elif self.hourStep == 2:
@@ -1280,7 +1627,9 @@ class sevendays(Screen):
             0+0
 
         try:
-            alertKleur, alertTekst = localWeatherAlert(dataDagen[0])
+            alertKleur, alertTekst = meteoalarmAlert()
+            if not alertTekst:
+                alertKleur, alertTekst = localWeatherAlert(dataDagen[0])
         except Exception as e:
             alertKleur, alertTekst = "", ""
             print("updateFrameselect: error determining weather alert:", e)
@@ -1297,6 +1646,52 @@ class sevendays(Screen):
                     self["weatheralert1"].instance.setForegroundColor(kleurwaarde)
             except Exception as e:
                 print("updateFrameselect: error setting weather alert color:", e)
+            try:
+                twee = "\n" in alertTekst
+                hd = sz_w > 1800
+                bgpad = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + SHARED_PACK + "/alert/" + \
+                        ("vlak_alert" if hd else "vlak_alertsd") + ("2" if twee else "") + ".png"
+                if self["weatheralertbg1"].instance is not None:
+                    self["weatheralertbg1"].instance.setPixmapFromFile(bgpad)
+                lab = self["weatheralert1"].instance
+                if lab is not None:
+                    regels = alertTekst.count("\n") + 1
+                    if hd:
+                        lab.resize(eSize(S(470), S(144 if twee else 72)))
+                        if regels >= 3:
+                            fs = 36
+                        elif regels == 2:
+                            fs = 42
+                        else:
+                            fs = 48 if len(alertTekst) <= 19 else 40
+                    else:
+                        lab.resize(eSize(S(317), S(96 if twee else 48)))
+                        if regels >= 3:
+                            fs = 24
+                        elif regels == 2:
+                            fs = 28
+                        else:
+                            fs = 32 if len(alertTekst) <= 19 else 27
+                    lab.setFont(gFont("Regular", S(fs)))
+                
+                if hd:
+                    dy = 36 if twee else 0
+                    bgxy, labxy = (1322, 240 - dy), (1430, 237 - dy)
+                else:
+                    dy = 24 if twee else 0
+                    bgxy, labxy = (877, 162 - dy), (948, 160 - dy)
+                if self["weatheralertbg1"].instance is not None:
+                    if hd:
+                        bgw, bgh = 588, (144 if twee else 72)
+                    else:
+                        bgw, bgh = 398, (96 if twee else 48)
+                    self["weatheralertbg1"].instance.resize(eSize(S(bgw), S(bgh)))
+                    self["weatheralertbg1"].instance.move(ePoint(S(bgxy[0]), S(bgxy[1])))
+                if lab is not None:
+                    lab.move(ePoint(S(labxy[0]), S(labxy[1])))            
+            except Exception as e:
+                print("updateFrameselect: error resizing alert:", e)
+            
             try:
                 if sz_w > 1800:
                     iconpad = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + SHARED_PACK + "/alert/alert_" + alertKleur + ".png"
@@ -1395,15 +1790,67 @@ class sevendays(Screen):
         self.session.open(localcityscreen)
 
     def left(self):
+        self._resetIdle()
         self.selected -= 1
         self.updateFrameselect()
 
     def right(self):
+        self._resetIdle()
         self.selected += 1
         self.updateFrameselect()
 
+    def _idleSeconds(self):
+        try:
+            return int(config.plugins.TheWeather.autoCycle.value)
+        except Exception:
+            return 0
+
+    def _stopCycle(self):
+        for t in (self._idleTimer, self._cycleTimer):
+            try:
+                t.stop()
+            except Exception:
+                pass
+
+    def _resetIdle(self):
+        self._stopCycle()
+        secs = self._idleSeconds()
+        if secs > 0:
+            self._idleTimer.start(secs * 1000, True)
+
+    def _startCycle(self):
+        # first step: go to the next day, starting with the 1-hour step
+        self.hourStep = 1
+        self.selected += 1
+        self.updateFrameselect()
+        self._cycleTimer.start(10 * 1000, False)
+
+    def _cycleStep(self):
+        try:
+            if self.hourStep < 3:
+                self.hourStep += 1
+            else:
+                self.hourStep = 1
+                self.selected += 1
+            self.updateFrameselect()
+        except Exception as e:
+            print("[TheWeather] auto cycle error:", e)
+            self._stopCycle()
+        
     def fourteendays(self):
         self.session.open(fourteen)
+
+    def _maPoll(self):
+        self._maPolls += 1
+        if _maStamp[0] != self._maSeen:
+            self._maSeen = _maStamp[0]
+            self.maTimer.stop()
+            self.updateFrameselect()
+        elif self._maPolls >= 30:
+            self.maTimer.stop()
+
+    def openSunMoon(self):
+        self.session.open(SunMoonScreen)
 
     def loadBackground(self):
         global backgroundpath, icoonpath, backgroundAutoWeather
@@ -1415,6 +1862,9 @@ class sevendays(Screen):
             bgfile = backgroundpath
         else:
                 bgfile = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + SHARED_PACK + "/backgroundhd.png"
+        if bgfile == getattr(self, "_bgFile", None):
+            return      # same picture already shown (e.g. after a location switch)
+        self._bgFile = bgfile
         print("[TheWeather] loadBackground: START decode", bgfile)
         try:
             if sz_w > 1800:
@@ -1470,7 +1920,7 @@ class sevendays(Screen):
             return
         if not _weatherFetchTime or not lockaaleStad:
             return
-        if time.time() - _weatherFetchTime < AUTO_REFRESH_SECONDS:
+        if time.time() - _weatherFetchTime < _autoRefreshSeconds():
             return
         self._refreshBusy = True
         self._refreshResult = None
@@ -1501,19 +1951,162 @@ class sevendays(Screen):
         else:
             self._needsReopen = True
 
+    # ---- UP/DOWN: cycle through the favourite locations ----
+    def prevLocation(self):
+        self._switchLocation(-1)
+
+    def nextLocation(self):
+        self._switchLocation(1)
+
+    def _switchLocation(self, step):
+        locs = [x.strip() for x in SavedLokaleWeer if x.strip()]
+        if len(locs) < 2 or self._refreshBusy:
+            return
+        self._resetIdle()
+        cur = (lockaaleStad or "").strip()
+        try:
+            idx = locs.index(cur)
+        except ValueError:
+            idx = -1 if step > 0 else 0
+        newLoc = locs[(idx + step) % len(locs)]
+        if weatherCacheIsFresh(newLoc):
+            self._openLocation(newLoc)
+            return
+        self._oldUpdateText = self["updateTime"].getText()
+        self["updateTime"].setText(_("Loading..."))
+        self._refreshBusy = True
+        self._switchTarget = newLoc
+        self._switchResult = None
+        t = threading.Thread(target=self._switchWorker, args=(newLoc,))
+        t.daemon = True
+        t.start()
+        self._switchPollTimer.start(300, False)
+
+    def _switchWorker(self, loc):
+        try:
+            prefetchWeather(loc)
+            self._switchResult = True
+        except Exception as e:
+            print("[TheWeather] switch location failed:", e)
+            self._switchResult = False
+
+    def _switchPoll(self):
+        if self._switchResult is None:
+            return
+        self._switchPollTimer.stop()
+        ok = self._switchResult
+        self._switchResult = None
+        self._refreshBusy = False
+        if self._autoRefreshClosed:
+            return
+        if ok:
+            self._openLocation(self._switchTarget)
+        else:
+            self["updateTime"].setText(self._oldUpdateText)
+            self.session.open(MessageBox, _("Download error: No response try again"), MessageBox.TYPE_INFO, timeout=3)
+
+    def _openLocation(self, loc):
+        if not getLocWeer(loc):
+            return
+        try:
+            if not PY3 and not isinstance(loc, unicode):
+                loc = loc.decode("utf-8", "ignore")
+            with io.open(CFG_DIR + "/TheWeather_last.cfg", "w", encoding="utf-8") as f:
+                f.write(loc)
+        except Exception as e:
+            print("[TheWeather] save last location failed:", e)
+        self.refreshData()
+
     def _reopenNow(self):
-        # getLocWeer pakt nu de zojuist gecachte data (op de hoofdthread) en ververst ook de overlay
+        
         if not weatherCacheIsFresh(lockaaleStad) or not getLocWeer(lockaaleStad):
             return
-        session = self.session
-        self.close()
-        reopenSevendays(session)
+        self.refreshData()
+
+    # ---- refresh the screen with new weather data, without closing it ----
+    def _setPix(self, name, path):
+        try:
+            if self[name].instance is not None and os.path.exists(path):
+                self[name].instance.setPixmap(safeLoadPNG(path))
+        except Exception as e:
+            print("[TheWeather] refreshData: pixmap %s failed: %s" % (name, e))
+
+    def refreshData(self):
+        global weatherData
+        try:
+            dataDagen = weatherData["days"]
+            base = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/" + icoonpath
+            self["city1"].text = str(citynamedisplay)
+            if _weatherFetchTime:
+                self["updateTime"].setText(_("Updated: ") + time.strftime("%H:%M", time.localtime(_weatherFetchTime)))
+            # temperature trend arrow
+            protemp = []
+            try:
+                for procdays in dataDagen:
+                    for prochours in procdays["hours"]:
+                        protemp.append(round(prochours["temperature"]))
+                    if len(protemp) > 3:
+                        break
+            except Exception:
+                pass
+            if len(protemp) < 2 or protemp[0] == protemp[1]:
+                peocpic = "tempeven.png"
+            elif protemp[0] > protemp[1]:
+                peocpic = "tempcold.png"
+            else:
+                peocpic = "temphot.png"
+            self._setPix("temptrend", base + "/windhd/" + peocpic)
+            # big weather icon, wind arrow, sunrise/sunset (first hour of today)
+            try:
+                h0 = dataDagen[0]["hours"][0]
+                for day in range(0, 7):
+                    self._setPix("bigWeerIcon1" + str(day), base + "/iconbighd/" + str(h0["iconcode"]) + ".png")
+                    self._setPix("bigDirIcon1" + str(day), base + "/windhd/" + str(h0["winddirection"]) + ".png")
+                sunrise = (str(dataDagen[0]["sunrise"]).split("T")[1])[:-3]
+                sunset = (str(dataDagen[0]["sunset"]).split("T")[1])[:-3]
+                self["sunriselab"].text = sunrise + " - " + sunset
+            except Exception as e:
+                print("[TheWeather] refreshData: today data incomplete:", e)
+            # the 7 day blocks
+            for day in range(1, 8):
+                dagen = dataDagen[day - 1]
+                hasData = bool(dagen) and (dagen.get("iconcode") or dagen.get("maxtemperature") or dagen.get("mintemperature"))
+                if not hasData:
+                    for key in ("smallday2", "maxtemp2", "minitemp2", "weertype2"):
+                        self[key + str(day - 1)].text = ""
+                    self["dayIconSmall" + str(day - 1)].hide()
+                    continue
+                self["dayIconSmall" + str(day - 1)].show()
+                iconclass = dagen.get("iconcode") or "na"
+                self._setPix("dayIconSmall" + str(day - 1), base + "/iconhd/" + str(iconclass) + ".png")
+                info1 = info2 = info3 = ""
+                if dagen.get("date"):
+                    dagen1 = dataDagen[day]
+                    mydate = dagen1["date"][:-9]
+                    unixtimecode = time.mktime(datetime.datetime(int(mydate[:4]), int(mydate[5:][:2]), int(mydate[8:][:2])).timetuple()) - 86400
+                    info1 = _(str(strftime("%A", localtime(unixtimecode))).title()[:2]) + str(strftime(" %d", localtime(unixtimecode)))
+                tmin = dagen.get("mintemp") or dagen.get("mintemperature")
+                tmax = dagen.get("maxtemp") or dagen.get("maxtemperature")
+                if tmin is not None:
+                    info2 = '{:>2}'.format(str("%.0f" % tmin)) + DEG + _unitC()
+                if tmax is not None:
+                    info3 = '{:>2}'.format(str("%.0f" % tmax)) + DEG + _unitC()
+                self["smallday2" + str(day - 1)].text = info1
+                self["maxtemp2" + str(day - 1)].text = info3
+                self["minitemp2" + str(day - 1)].text = info2
+                self["weertype2" + str(day - 1)].text = icontotext(iconclass)
+        except Exception as e:
+            print("[TheWeather] refreshData failed:", e)
+        if self.picload:
+            self.loadBackground()
+        self.updateFrameselect()
 
     def exit(self):
         ClosePlugin()
 
     def cancel(self):
         ClosePlugin()
+
 
 class fourteen(Screen):
     def __init__(self, session):
@@ -1616,9 +2209,9 @@ class fourteen(Screen):
                 closedrainbar = int(round(rainamount/3)*3)
                 dayinfoblok += """
                     <widget render="Label" source="regenval""" + str(day) + """" position=\"""" + str((134 + (118 * day)) + 0) + """,600" size="118,54" valign="center" halign="center" zPosition="20" font="Regular;25" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <widget render="Label" source="windspeed""" + str(day) + """" position=\"""" + str((134 + (118 * day)) + 0) + """,435" size="118,54" valign="center" halign="center" zPosition="20" font="Regular;25" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                    <widget render="Label" source="windspeed""" + str(day) + """" position=\"""" + str((134 + (118 * day)) + 0) + """,429" size="118,66" valign="center" halign="center" zPosition="20" font="Regular;25" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>                    
                     <widget render="Label" source="regenvalunit""" + str(day) + """" position=\"""" + str((134 + (118 * day)) + 0) + """,600" size="118,54" valign="center" halign="center" zPosition="20" font="Regular;30" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/lines/rain_""" + str(closedrainbar) + """.png" position=\"""" + str((128 + (118 * day)) + 45) + """,""" + str((602) - closedrainbar) + """\" size="60,""" + str(closedrainbar) + """\" zPosition="12" transparent="0" alphatest="blend"/>
+                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/lines/rain_""" + str(closedrainbar) + """.png" position=\"""" + str((120 + (118 * day)) + 45) + """,""" + str((602) - closedrainbar) + """\" size="60,""" + str(closedrainbar) + """\" zPosition="12" transparent="0" alphatest="blend" scale="1"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/lines/rainstond.png" position=\"""" + str((110 + (118 * day)) + 45) + """,""" + str((600)) + """\" size="80,10" zPosition="15" transparent="0" alphatest="blend"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/lines/rdot.png" position=\"""" + str(((130 + (118 * day)) + 59)-12) + """,""" + str((((yposline) + lineheight)-12)) + """\" size="25,25" zPosition="10" transparent="0" alphatest="blend"/>
                     <widget name="bigWeerIcon1""" + str(day) + """" position=\"""" + str((130 + (118 * day)) + 28) + """,267" size="72,72" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(dagenbefore["iconcode"]) + """.png" zPosition="1" alphatest="blend"/>
@@ -1656,16 +2249,16 @@ class fourteen(Screen):
                 yposline = yposline+maxheightshift
 
                 self["windspeed" + str(day)] = StaticText()
-                self["windspeed" + str(day)].text = windspeed_with_beaufort(dagenbefore["windspeed"])
+                self["windspeed" + str(day)].text = windspeed_with_beaufort(dagenbefore["windspeed"]).replace(" (", "\n(")
                 self["regenval" + str(day)] = StaticText()
                 self["regenval" + str(day)].text = str(dagenbefore["precipitationmm"]) + " mm"
                 self["regenvalunit" + str(day)] = StaticText()
                 self["regenvalunit" + str(day)].text = str("")
                 curtempcold = int(round(dagenbefore["mintemperature"]))
                 self["linetempmax" + str(day)] = StaticText()
-                self["linetempmax" + str(day)].text = str(curtemp)
+                self["linetempmax" + str(day)].text = str(curtemp) + ((DEG + "C") if _unitC() else "")
                 self["linetempmin" + str(day)] = StaticText()
-                self["linetempmin" + str(day)].text = str(curtempcold)
+                self["linetempmin" + str(day)].text = str(curtempcold) + ((DEG + "C") if _unitC() else "")
                 if day < 14:
 
                     mydate = dagenbefore["date"][:-9]
@@ -1783,7 +2376,7 @@ class fourteen(Screen):
                     <widget render="Label" source="regenval""" + str(day) + """" position=\"""" + str((87 + (79 * day)) + 0) + """,400" size="79,36" valign="center" halign="center" zPosition="20" font="Regular;17" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="windspeed""" + str(day) + """" position=\"""" + str((87 + (79 * day)) + 0) + """,278" size="79,48" valign="center" halign="center" zPosition="20" font="Regular;16" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget render="Label" source="regenvalunit""" + str(day) + """" position=\"""" + str((87 + (79 * day)) + 0) + """,400" size="79,36" valign="center" halign="center" zPosition="20" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/linessd/rain_""" + str(closedrainbar) + """.png" position=\"""" + str((80 + (79 * day)) + 30) + """,""" + str((405) - closedrainbar) + """\" size="40,""" + str(closedrainbar) + """\" zPosition="12" transparent="0" alphatest="blend"/>
+                    <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/linessd/rain_""" + str(closedrainbar) + """.png" position=\"""" + str((77 + (79 * day)) + 30) + """,""" + str((405) - closedrainbar) + """\" size="40,""" + str(closedrainbar) + """\" zPosition="12" transparent="0" alphatest="blend" scale="1"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/linessd/rainstond.png" position=\"""" + str((64 + (79 * day)) + 30) + """,""" + str((400)) + """\" size="67,7" zPosition="15" transparent="0" alphatest="blend"/>
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/linessd/rdot.png" position=\"""" + str(((87 + (79 * day)) + 39)-8) + """,""" + str((((yposline) + lineheight)-8)) + """\" size="18,18" zPosition="10" transparent="0" alphatest="blend"/>
                     <widget name="bigWeerIcon1""" + str(day) + """" position=\"""" + str((87 + (79 * day)) + 19) + """,178" size="48,48" scale="1" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + icoonpath + """/iconhd/""" + str(dagenbefore["iconcode"]) + """.png" zPosition="1" alphatest="blend"/>
@@ -1820,7 +2413,7 @@ class fourteen(Screen):
                 yposline = yposline+maxheightshift
 
                 self["windspeed" + str(day)] = StaticText()
-                self["windspeed" + str(day)].text = windspeed_with_beaufort(dagenbefore["windspeed"])
+                self["windspeed" + str(day)].text = windspeed_with_beaufort(dagenbefore["windspeed"]).replace(" (", "\n(")
                 self["regenval" + str(day)] = StaticText()
                 self["regenval" + str(day)].text = str(dagenbefore["precipitationmm"]) + " mm"
                 self["regenvalunit" + str(day)] = StaticText()
@@ -1847,6 +2440,13 @@ class fourteen(Screen):
                 self["datumvandeweek" + str(day)] = StaticText()
                 self["datumvandeweek" + str(day)].text = str(info2)
         self.session = session
+        if _unitC():
+            import re
+            def _centerTempLabel(m):
+                tag = m.group(0)
+                tag = re.sub(r'position="(-?\d+),(-?\d+)"', lambda z: 'position="%d,%s"' % (int(z.group(1)) - 30, z.group(2)), tag, count=1)
+                return tag[:-2].rstrip() + ' halign="center"/>'
+            skin = re.sub(r'<widget render="Label" source="linetemp(?:max|min)\d+"[^>]*/>', _centerTempLabel, skin)        
         self.skin = scaleSkin(skin)
         self["myActionMap"] = ActionMap(["SetupActions"], {"ok": self.dayseven, "cancel": self.cancel, "red": self.exit}, -1)
 
@@ -1898,32 +2498,28 @@ class CitySearchKeyBoard(VirtualKeyBoard):
     def __init__(self, session, title=_("Enter cityname e.g. london"), text=""):
         VirtualKeyBoard.__init__(self, session, title=title, text=text)
         self.skinName = ["CitySearchKeyBoard"]
-        for wname in ("prompt", "locale", "key_red", "key_green", "key_yellow", "key_blue"):
+        classicKeyboard = False
+        try:
+            self["locale"]
+        except KeyError:
+            classicKeyboard = True
+        for wname in ("prompt", "locale", "header", "key_red", "key_green", "key_yellow", "key_blue"):
             try:
                 self[wname]
             except KeyError:
                 self[wname] = Label("")
 
-        if sz_w > 1800:
-            self.skin = """
-                <screen name="CitySearchKeyBoard" position="center,center" size="1200,790" flags="wfNoBorder" title="Virtual keyboard">
-                <widget name="prompt" position="15,10" size="1170,30" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="text" position="15,45" size="1170,50" font="Regular;34" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="list" position="15,105" size="1170,420" transparent="1"/>
-                <widget name="locale" position="15,535" size="900,25" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="citysuggest" position="15,565" size="1170,180" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
-                </screen>"""
+        if classicKeyboard:
+            # old / DreamOS keyboard: size the screen to the key images of the active skin
+            size = self._classicKbSize()
+            if size:
+                self.skin = self._buildKbSkin(size[0], size[1], True)
+            else:
+                self.skin = self._fixedKbSkin()
         else:
-            self.skin = """
-                <screen name="CitySearchKeyBoard" position="center,center" size="800,527" flags="wfNoBorder" title="Virtual keyboard">
-                <widget name="prompt" position="10,7" size="780,20" font="Regular;16" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="text" position="10,30" size="780,33" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="list" position="10,70" size="780,280" transparent="1"/>
-                <widget name="locale" position="10,357" size="600,17" font="Regular;12" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
-                <widget name="citysuggest" position="10,377" size="780,120" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
-                </screen>"""
+            # new keyboard (OpenATV): size the screen to the keys of the active skin
+            self.skin = self._dynamicKbSkin()
 
-        self.skin = scaleSkin(self.skin)
         self["citysuggest"] = Label("")
         self.lastCheckedText = text
         self.searchResults = []
@@ -1932,9 +2528,134 @@ class CitySearchKeyBoard(VirtualKeyBoard):
         self._suggestTimerConn = safeTimerCallback(self.suggestTimer, self.checkTextChanged)
         self.suggestTimer.start(400, False)
 
+    def _fixedKbSkin(self):
+        if sz_w > 1800:
+            skin = """
+                <screen name="CitySearchKeyBoard" position="center,center" size="1010,720" flags="wfNoBorder" title="Virtual keyboard">
+                <widget name="prompt" position="15,10" size="980,30" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="text" position="15,45" size="980,50" font="Regular;34" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="list" position="15,105" size="980,350" selectionDisabled="1" transparent="1"/>
+                <widget name="locale" position="15,465" size="900,25" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="citysuggest" position="15,495" size="980,210" font="Regular;28" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
+                </screen>"""
+        else:
+            skin = """
+                <screen name="CitySearchKeyBoard" position="center,center" size="673,480" flags="wfNoBorder" title="Virtual keyboard">
+                <widget name="prompt" position="10,7" size="653,20" font="Regular;16" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="text" position="10,30" size="653,33" font="Regular;22" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="list" position="10,70" size="653,233" selectionDisabled="1" transparent="1"/>
+                <widget name="locale" position="10,310" size="600,17" font="Regular;12" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="citysuggest" position="10,330" size="653,140" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
+                </screen>"""
+        return scaleSkin(skin)
+
+    def _dynamicKbSkin(self):
+        # OpenATV sets self.width/self.height from the key images of the active skin;
+        # the keyboard is 14 keys wide and 5 rows high
+        r = sz_w / 1920.0
+        try:
+            kw = int(getattr(self, "width", 0)) or int(round(68 * r))
+            kh = int(getattr(self, "height", 0)) or int(round(68 * r))
+        except Exception:
+            kw = kh = int(round(68 * r))
+        return self._buildKbSkin(14 * kw, 5 * kh, False)
+
+    def _classicKbSize(self):
+        # old / DreamOS keyboard: every key is a skin image (vkey_*.png); the row height
+        # comes from the skin (VirtualKeyBoardList); one list row per entry of keys_list
+        try:
+            from Tools.LoadPixmap import LoadPixmap
+            from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+            cache = {}
+
+            def pw(name):
+                if name not in cache:
+                    cache[name] = 0
+                    for sub in ("skin_default/", ""):
+                        path = resolveFilename(SCOPE_CURRENT_SKIN, sub + name)
+                        if os.path.exists(path):
+                            px = LoadPixmap(cached=True, path=path)
+                            if px:
+                                cache[name] = px.size().width()
+                                break
+                return cache[name]
+            bg = pw("vkey_bg.png")
+            if not bg:
+                return None
+            kh = 0
+            try:
+                from Screens.VirtualKeyBoard import VirtualKeyBoardList
+                kh = int(VirtualKeyBoardList.itemHeight())
+            except Exception:
+                kh = 0
+            if not kh:
+                kh = int(round(45 * sz_w / 1280.0)) if sz_w > 1280 else 45
+            special = {"EXIT": "vkey_esc.png", "BACKSPACE": "vkey_backspace.png", "CLEAR": "vkey_clr.png",
+                       "SHIFT": "vkey_shift.png", "SPACE": "vkey_space.png", "OK": "vkey_ok.png"}
+            rows = list(getattr(self, "keys_list", []) or []) + list(getattr(self, "shiftkeys_list", []) or [])
+            if not rows:
+                return None
+            maxW = 0
+            for row in rows:
+                w = 0
+                for key in row:
+                    if key in special:
+                        w += pw(special[key]) or kh
+                    else:
+                        w += bg
+                maxW = max(maxW, w)
+            nrows = max(len(getattr(self, "keys_list", []) or []), len(getattr(self, "shiftkeys_list", []) or []))
+            return maxW, nrows * kh
+        except Exception as e:
+            print("[TheWeather] keyboard size detection failed:", e)
+            return None
+
+    def _buildKbSkin(self, listW, listH, classic):
+        r = sz_w / 1920.0
+
+        def R(v):
+            return int(round(v * r))
+        pad = R(15)
+        listW = min(listW, sz_w - 4 * pad)
+        listH = min(listH, R(700))
+        innerW = max(listW, R(700))
+        W = innerW + 2 * pad
+        yList = R(105)
+        xList = pad + (innerW - listW) // 2
+        if classic:
+            ySugg = yList + listH + R(10)
+            H = ySugg + R(160) + pad
+            return """
+                <screen name="CitySearchKeyBoard" position="center,center" size="%d,%d" flags="wfNoBorder" title="Virtual keyboard">
+                <widget name="header" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="text" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="list" position="%d,%d" size="%d,%d" selectionDisabled="1" transparent="1"/>
+                <widget name="citysuggest" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
+                </screen>""" % (
+                W, H,
+                pad, R(10), innerW, R(30), R(24),
+                pad, R(45), innerW, R(50), R(34),
+                xList, yList, listW, listH,
+                pad, ySugg, innerW, R(160), R(28))
+        yLocale = yList + listH + R(10)
+        ySugg = yLocale + R(30)
+        H = ySugg + R(160) + pad
+        return """
+                <screen name="CitySearchKeyBoard" position="center,center" size="%d,%d" flags="wfNoBorder" title="Virtual keyboard">
+                <widget name="prompt" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="text" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="list" position="%d,%d" size="%d,%d" selectionDisabled="1" transparent="1"/>
+                <widget name="locale" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+                <widget name="citysuggest" position="%d,%d" size="%d,%d" font="Regular;%d" foregroundColor="#00ffffff" backgroundColor="#00202020"/>
+                </screen>""" % (
+            W, H,
+            pad, R(10), innerW, R(30), R(24),
+            pad, R(45), innerW, R(50), R(34),
+            xList, yList, listW, listH,
+            pad, yLocale, R(900), R(25), R(18),
+            pad, ySugg, innerW, R(160), R(28))
+
     def buildSuggestionBar(self):
-        # DreamOS VirtualKeyBoard calls this during applySkin(); the plugin uses
-        # its own "citysuggest" widget, so ignore failures from the base class.
         try:
             VirtualKeyBoard.buildSuggestionBar(self)
         except Exception:
@@ -1963,7 +2684,7 @@ class CitySearchKeyBoard(VirtualKeyBoard):
             cookie_jar = cookielib.CookieJar()
             opener = urllib2.build_opener(urllib2.HTTPCookieProcessor(cookie_jar))
             urllib2.install_opener(opener)
-            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + searchterm.replace(" ", "%20"), data=None, headers=headers)
+            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + _urlQuote(searchterm), data=None, headers=headers)
             handler = urllib2.urlopen(req, timeout=8)
             antw = handler.read()
             self.searchResults = json.loads(antw)
@@ -1998,7 +2719,7 @@ class localcityscreen(Screen):
                     <widget name="key_blue" position="1550,1015" size="370,48" zPosition="1" font="Regular;40" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget name="" position="85,45" size="1085,55" valign="center" halign="left" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget name="favor" position="85,45" size="1085,55" valign="center" halign="left" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <widget name="helpinfo" position="150,722" size="500,600" valign="top" halign="left" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                    <widget name="helpinfo" position="30,722" size="800,280" valign="top" halign="left" zPosition="1" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>                    
                     <widget name="plaatsn" position="840,135" size="375,70" valign="center" halign="left" zPosition="1" font="Regular;63" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     </screen>"""
 
@@ -2021,7 +2742,7 @@ class localcityscreen(Screen):
                     <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/blue26.png" position="970,663" size="26,26" alphatest="blend"/>
                     <widget name="key_blue" position="1010,663" size="220,32" zPosition="1" font="Regular;24" halign="left" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget name="favor" position="57,30" size="723,37" valign="center" halign="left" zPosition="1" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                    <widget name="helpinfo" position="100,481" size="335,320" valign="top" halign="left" zPosition="1" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                    <widget name="helpinfo" position="85,481" size="535,170" valign="top" halign="left" zPosition="1" font="Regular;20" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     <widget name="plaatsn" position="630,90" size="250,47" valign="center" halign="left" zPosition="1" font="Regular;42" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                     </screen>"""
 
@@ -2036,7 +2757,7 @@ class localcityscreen(Screen):
         self["key_yellow"] = Label(_("Location -"))
         self["key_blue"] = Label(_("Settings"))
         self["favor"] = Label(_("Favorite Locations"))
-        self.helpInfoDefault = _("Select city and:\n-Press Ok for Weather info\n-Press Menu for RainRadar")
+        self.helpInfoDefault = _("Select city and:\n-Press Ok for Weather info\n-Press Menu for RainRadar\n-Press Info to rename")
         self["helpinfo"] = Label(self.helpInfoDefault)
         self["plaatsn"] = Label(_("Location:"))
         
@@ -2062,6 +2783,7 @@ class localcityscreen(Screen):
         
         self["actions"] = ActionMap(["WizardActions", "MenuActions", "ShortcutActions"], {"ok": self.go, "back": self.cancel, "menu": self.openRadarForSelected}, -2)
         self["ColorActions"] = HelpableActionMap(self, "ColorActions", {"red": self.exit, "yellow": self.removeLoc, "green": self.addLoc, "blue": self.addcityinf}, -2)
+        self["renameActions"] = ActionMap(["EPGSelectActions"], {"info": self.renameLoc}, -2)        
 
     def go(self):
         if len(SavedLokaleWeer) > 0:
@@ -2113,6 +2835,41 @@ class localcityscreen(Screen):
             file.close()
             self._cleanClose()
 
+    def renameLoc(self):
+        if len(SavedLokaleWeer) == 0:
+            return
+        self._renameIndex = self["list"].getSelectedIndex()
+        current = stripCoords(SavedLokaleWeer[self._renameIndex]).rsplit("-", 1)[0]
+        self.session.openWithCallback(self.onRenamed, VirtualKeyBoard, title=_("Rename location"), text=current)
+
+    def onRenamed(self, newname=None):
+        if newname is None:
+            return
+        newname = safeStr(newname).replace("|", " ").strip()
+        old = safeStr(SavedLokaleWeer[self._renameIndex])
+        head, sep, coords = old.partition("|")
+        name, dash, cityid = head.rpartition("-")
+        if not dash or not cityid.isdigit():
+            self.session.open(MessageBox, _("This location cannot be renamed.\nRemove it and add it again via the search."), MessageBox.TYPE_INFO)
+            return
+        if not newname:
+            return
+        new = newname + "-" + cityid + sep + coords
+        SavedLokaleWeer[self._renameIndex] = new
+        file = open(CFG_DIR + "/TheWeather.cfg", "w")
+        for x in SavedLokaleWeer:
+            file.write(safeStr(x) + "\n")
+        file.close()
+        # keep the last used location in sync
+        lastcfg = CFG_DIR + "/TheWeather_last.cfg"
+        try:
+            if os.path.exists(lastcfg) and readLines(lastcfg) and readLines(lastcfg)[-1].strip() == old:
+                with open(lastcfg, "w") as f:
+                    f.write(new)
+        except Exception as e:
+            print("[TheWeather] rename last.cfg error:", e)
+        self._cleanClose()    
+    
     def onCityTyped(self, searchterm=None):
         if not searchterm:
             return
@@ -2121,7 +2878,7 @@ class localcityscreen(Screen):
             cookie_jar = cookielib.CookieJar()
             opener = urllib2.build_opener(urllib2.HTTPCookieProcessor(cookie_jar))
             urllib2.install_opener(opener)
-            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + searchterm.replace(" ", "%20"), data=None, headers=headers)
+            req = urllib2.Request("https://location.buienradar.nl/1.1/location/search?query=" + _urlQuote(searchterm), data=None, headers=headers)
             handler = urllib2.urlopen(req, timeout=15)
             antw = handler.read()
             results = json.loads(antw)
@@ -2255,6 +3012,315 @@ class CitySuggestListScreen(Screen):
     def annuleer(self):
         self.close(None)
 
+MOON_SYNODIC = 29.530588853
+MOON_NEW_REF = 947182440  # new moon 2000-01-06 18:14 UTC
+
+def _isoToMinutes(iso):
+    try:
+        t = str(iso).split("T")[1]
+        return int(t[:2]) * 60 + int(t[3:5])
+    except Exception:
+        return None
+
+def getSunInfo():
+    try:
+        days = weatherData["days"]
+        sr = _isoToMinutes(days[0]["sunrise"])
+        ss = _isoToMinutes(days[0]["sunset"])
+    except Exception:
+        return None
+    if sr is None or ss is None:
+        return None
+    noon = (sr + ss) // 2
+    info = {"rise": "%02d:%02d" % divmod(sr, 60), "set": "%02d:%02d" % divmod(ss, 60),
+            "noon": "%02d:%02d" % divmod(noon, 60), "len": ss - sr, "delta": None, "sunshine": None}
+    try:
+        sr1 = _isoToMinutes(days[1]["sunrise"])
+        ss1 = _isoToMinutes(days[1]["sunset"])
+        if sr1 is not None and ss1 is not None:
+            info["delta"] = (ss1 - sr1) - (ss - sr)
+    except Exception:
+        pass
+    try:
+        vals = []
+        for h in days[0].get("hours", []):
+            hr = int(h.get("hour", -1)) * 60
+            if hr + 59 >= sr and hr <= ss and h.get("sunshine") is not None:
+                vals.append(float(h["sunshine"]))
+        if vals:
+            info["sunshine"] = int(round(sum(vals) / len(vals)))
+    except Exception:
+        pass
+    return info
+
+def getSolsticeText():
+    today = datetime.date.today()
+    y = today.year
+    for d, name in ((datetime.date(y, 6, 21), _("the longest day")),
+                    (datetime.date(y, 12, 21), _("the shortest day")),
+                    (datetime.date(y + 1, 6, 21), _("the longest day"))):
+        diff = (d - today).days
+        if diff == 0:
+            return _("Today is ") + name
+        if diff > 0:
+            return _("Days until ") + name + ": %d" % diff
+    return ""
+
+def _sunTimesUTC(lat, lon, ts, elev):
+    # Sunrise equation (NOAA/Wikipedia). Returns (rise, set) as UTC epoch seconds, or (None, None)
+    try:
+        rad = math.radians
+        jd = ts / 86400.0 + 2440587.5
+        n = math.floor(jd - 2451545.0 + 0.0008 + 0.5)
+        jstar = n - lon / 360.0
+        m = (357.5291 + 0.98560028 * jstar) % 360
+        c = 1.9148 * math.sin(rad(m)) + 0.02 * math.sin(rad(2 * m)) + 0.0003 * math.sin(rad(3 * m))
+        lam = (m + c + 180 + 102.9372) % 360
+        jtransit = 2451545.0 + jstar + 0.0053 * math.sin(rad(m)) - 0.0069 * math.sin(rad(2 * lam))
+        sind = math.sin(rad(lam)) * math.sin(rad(23.4397))
+        cosd = math.cos(math.asin(sind))
+        cosw = (math.sin(rad(elev)) - math.sin(rad(lat)) * sind) / (math.cos(rad(lat)) * cosd)
+        if cosw < -1 or cosw > 1:
+            return None, None
+        w = math.degrees(math.acos(cosw))
+        rise = (jtransit - w / 360.0 - 2440587.5) * 86400
+        sett = (jtransit + w / 360.0 - 2440587.5) * 86400
+        return rise, sett
+    except Exception:
+        return None, None
+
+def getTwilight():
+    try:
+        lat, lon = getCoordsFromEntry(lockaaleStad)
+    except Exception:
+        lat, lon = None, None
+    if lat is None or lon is None:
+        return None
+    dawn, dusk = _sunTimesUTC(lat, lon, time.time(), -6.0)
+    if dawn is None:
+        return None
+    return strftime("%H:%M", localtime(dawn)), strftime("%H:%M", localtime(dusk))
+
+def getMoonInfo(ts=None):
+    if ts is None:
+        ts = time.time()
+    age = ((ts - MOON_NEW_REF) / 86400.0) % MOON_SYNODIC
+    illum = int(round((1 - math.cos(2 * math.pi * age / MOON_SYNODIC)) / 2 * 100))
+    names = [_("New moon"), _("Waxing crescent"), _("First quarter"), _("Waxing gibbous"),
+             _("Full moon"), _("Waning gibbous"), _("Last quarter"), _("Waning crescent")]
+    index = int(age / MOON_SYNODIC * 8 + 0.5) % 8
+    phase = names[index]
+    nextNew = ts + (MOON_SYNODIC - age) * 86400
+    nextFull = ts + ((MOON_SYNODIC / 2 - age) % MOON_SYNODIC) * 86400
+    return {"phase": phase, "illum": illum, "age": age, "nextNew": nextNew, "nextFull": nextFull, "index": index}
+
+def _shortDate(ts):
+    try:
+        if config.plugins.TheWeather.dateformat.value == "dot":
+            return strftime("%a %d.%m", localtime(ts))
+    except Exception:
+        pass
+    return strftime("%a %d/%m", localtime(ts))
+
+class SunMoonScreen(Screen):
+    def __init__(self, session):
+        Screen.__init__(self, session)
+        if sz_w > 1800:
+            skin = """
+            <screen name="SunMoonScreen" position="center,center" size="1200,710" title="TheWeather - Sun and Moon">
+            <widget name="suntitle" position="40,25" size="1120,60" font="Regular;46" foregroundColor="#00ffd700" backgroundColor="#00202020" transparent="1"/>
+            <widget name="suntext" position="70,95" size="1090,270" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+            <widget name="moontitle" position="40,385" size="1120,60" font="Regular;46" foregroundColor="#00c0c0ff" backgroundColor="#00202020" transparent="1"/>
+            <widget name="moontext" position="70,455" size="640,230" font="Regular;36" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+            <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/moon/moonbg.png" position="720,388" size="400,227" zPosition="1" alphatest="blend" scale="1"/>
+            <widget name="moonicon" position="840,421" size="160,160" zPosition="2" alphatest="blend" scale="1"/>            
+            </screen>"""
+        else:
+            skin = """
+            <screen name="SunMoonScreen" position="center,center" size="800,473" title="TheWeather - Sun and Moon">
+            <widget name="suntitle" position="27,17" size="746,40" font="Regular;30" foregroundColor="#00ffd700" backgroundColor="#00202020" transparent="1"/>
+            <widget name="suntext" position="47,63" size="726,180" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+            <widget name="moontitle" position="27,256" size="746,40" font="Regular;30" foregroundColor="#00c0c0ff" backgroundColor="#00202020" transparent="1"/>
+            <widget name="moontext" position="47,303" size="426,153" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
+            <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/moon/moonbg.png" position="480,260" size="267,151" zPosition="1" alphatest="blend" scale="1"/>
+            <widget name="moonicon" position="560,282" size="107,107" zPosition="2" alphatest="blend" scale="1"/>            
+            </screen>"""
+        self.skin = scaleSkin(skin)
+
+        title = _("Sun times")
+        try:
+            if citynamedisplay:
+                title += " - " + toStr(citynamedisplay)
+        except Exception:
+            pass
+        self["suntitle"] = Label(title)
+        sun = getSunInfo()
+        if sun:
+            lines = [_("Sunrise: ") + sun["rise"] + "   " + _("Sunset: ") + sun["set"],
+                     _("Solar noon: ") + sun["noon"],
+                     ] + ([_("Twilight: ") + "%s - %s" % getTwilight()] if getTwilight() else []) + [                     
+                     _("Day length: ") + "%d h %02d min" % divmod(sun["len"], 60)]
+            if sun["delta"] is not None:
+                lines[-1] += "   (" + _("tomorrow") + " %+d min)" % sun["delta"]
+            if sun["sunshine"] is not None:
+                lines.append(_("Sunshine (rest of today): ") + "%d%%" % sun["sunshine"])
+            solstice = getSolsticeText()
+            if solstice:
+                lines.append(solstice)
+            self["suntext"] = Label("\n".join(lines))
+        else:
+            self["suntext"] = Label(_("No sun data available"))
+
+        moon = getMoonInfo()
+        self.moonIndex = moon["index"]
+        self["moonicon"] = Pixmap()
+        self.onLayoutFinish.append(self._showMoonIcon)        
+        self["moontitle"] = Label(_("Moon phase"))
+        self["moontext"] = Label("\n".join([
+            _("Phase: ") + "%s (%d%%)" % (moon["phase"], moon["illum"]),
+            _("Age: ") + "%.1f " % moon["age"] + _("days"),
+            _("Next full moon: ") + _shortDate(moon["nextFull"]),
+            _("Next new moon: ") + _shortDate(moon["nextNew"])]))
+        self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {"ok": self.close, "cancel": self.close, "red": self.close}, -1)
+
+    def _showMoonIcon(self):
+        try:
+            path = "/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/%s/moon/moon%d.png" % (SHARED_PACK, self.moonIndex)
+            pix = safeLoadPNG(path)
+            if pix:
+                self["moonicon"].instance.setPixmap(pix)
+        except Exception as e:
+            print("[TheWeather] moon icon error:", e)
+
+class TheWeatherSetup(ConfigListScreen, Screen):
+    def __init__(self, session):
+        Screen.__init__(self, session)
+        if sz_w > 1800:
+            skin = """
+            <screen name="TheWeatherSetup" position="center,center" size="1200,580" title="TheWeather - Settings">
+            <widget name="config" position="30,30" size="1140,450" itemHeight="50" scrollbarMode="showOnDemand"/>
+            <widget name="key_red" position="30,505" size="400,50" font="Regular;34" halign="left" foregroundColor="#00ff4040" backgroundColor="#00202020" transparent="1"/>
+            <widget name="key_green" position="450,505" size="400,50" font="Regular;34" halign="left" foregroundColor="#0040ff40" backgroundColor="#00202020" transparent="1"/>
+            </screen>"""
+        else:
+            skin = """
+            <screen name="TheWeatherSetup" position="center,center" size="800,393" title="TheWeather - Settings">
+            <widget name="config" position="20,20" size="760,306" itemHeight="34" scrollbarMode="showOnDemand"/>
+            <widget name="key_red" position="20,343" size="266,33" font="Regular;22" halign="left" foregroundColor="#00ff4040" backgroundColor="#00202020" transparent="1"/>
+            <widget name="key_green" position="300,343" size="266,33" font="Regular;22" halign="left" foregroundColor="#0040ff40" backgroundColor="#00202020" transparent="1"/>
+            </screen>"""
+        self.skin = scaleSkin(skin)
+        self.overlayCfg = ConfigSelection(default=str(_overlayMode), choices=[("0", _("OFF")), ("1", _("TEMP")), ("2", _("TEMP+RAIN"))])
+        self.holidayCfg = ConfigYesNo(default=holidayBackgroundsEnabled)
+        maCountry = config.plugins.TheWeather.maCountry.value
+        regionChoices = self._maRegionChoices(maCountry)
+        maRegion = config.plugins.TheWeather.maRegion.value
+        if maRegion not in [c[0] for c in regionChoices]:
+            maRegion = "all"
+        self.maRegionCfg = ConfigSelection(default=maRegion, choices=regionChoices)
+        self.maCountryEntry = getConfigListEntry(_("Official warnings (MeteoAlarm): country"), config.plugins.TheWeather.maCountry)
+        self.maRegionEntry = getConfigListEntry(_("Official warnings: region"), self.maRegionCfg)
+        self._maOldCountry = maCountry
+        self._maPolls = 0
+        self.maSetupTimer = eTimer()
+        self._maSetupTimer_conn = safeTimerCallback(self.maSetupTimer, self._maSetupPoll)
+        self.onClose.append(self.maSetupTimer.stop)
+        lst = [
+            getConfigListEntry(_("Temperature overlay on live TV"), self.overlayCfg),
+            getConfigListEntry(_("Holiday backgrounds"), self.holidayCfg),            
+            self.maCountryEntry,
+            self.maRegionEntry,            
+            getConfigListEntry(_("Auto-cycle days in main screen after"), config.plugins.TheWeather.autoCycle),
+            getConfigListEntry(_("Show C after the degree sign"), config.plugins.TheWeather.unitC),
+            getConfigListEntry(_("Wind speed unit"), config.plugins.TheWeather.windunit),
+            getConfigListEntry(_("Show Beaufort scale"), config.plugins.TheWeather.beaufort),
+            getConfigListEntry(_("Date format"), config.plugins.TheWeather.dateformat),
+            getConfigListEntry(_("Auto refresh main screen after"), config.plugins.TheWeather.refreshInterval),
+            getConfigListEntry(_("Show in main menu"), config.plugins.TheWeather.mainmenu),
+        ]
+        ConfigListScreen.__init__(self, lst, session=session)
+        self["key_red"] = Label(_("Cancel"))
+        self["key_green"] = Label(_("Save"))
+        self["setupActions"] = ActionMap(["SetupActions", "ColorActions"], {"save": self.keySave, "ok": self.keySave, "green": self.keySave, "cancel": self.keyCancel, "red": self.keyCancel}, -2)
+
+    # ---- MeteoAlarm region list (rebuilt when the country changes) ----
+    def _maRegionChoices(self, country):
+        choices = [("all", _("Whole country"))]
+        regions = meteoalarmRegions(country) if country != "off" else {}
+        for label, names in MA_PRESET_REGIONS.get(country, []):
+            norms = [_maNorm(n) for n in names.split("|")]
+            for gid in list(regions.keys()):
+                if _maNorm(regions[gid]) in norms:
+                    del regions[gid]
+            regions["name:" + names] = label
+        for gid, name in sorted(regions.items(), key=lambda x: _maNorm(x[1])):
+            choices.append((gid, name))
+        return choices
+
+    def _maUpdateRegions(self):
+        country = config.plugins.TheWeather.maCountry.value
+        cur = self.maRegionCfg.value
+        choices = self._maRegionChoices(country)
+        keys = [c[0] for c in choices]
+        self.maRegionCfg.setChoices(choices, default="all")
+        self.maRegionCfg.value = cur if cur in keys else "all"
+        self["config"].invalidate(self.maRegionEntry)
+
+    def _maCountryMoved(self):
+        if self["config"].getCurrent() is self.maCountryEntry:
+            self.maRegionCfg.value = "all"
+            self._maUpdateRegions()
+            meteoalarmRefresh(config.plugins.TheWeather.maCountry.value)
+            self._maPolls = 0
+            self.maSetupTimer.start(1000, False)
+
+    def _maSetupPoll(self):
+        self._maPolls += 1
+        if not _maBusy.get(config.plugins.TheWeather.maCountry.value) or self._maPolls >= 20:
+            self.maSetupTimer.stop()
+            self._maUpdateRegions()
+
+    def keyLeft(self):
+        ConfigListScreen.keyLeft(self)
+        self._maCountryMoved()
+
+    def keyRight(self):
+        ConfigListScreen.keyRight(self)
+        self._maCountryMoved()
+
+    def keySave(self):
+        global _overlayMode, holidayBackgroundsEnabled
+        for x in self["config"].list:
+            x[1].save()
+        configfile.save()
+        _overlayMode = int(self.overlayCfg.value)
+        try:
+            with open(OVERLAY_CFG, "w") as f:
+                f.write(str(_overlayMode))
+        except Exception as e:
+            print("[TheWeather] overlay save error:", e)
+        holidayBackgroundsEnabled = self.holidayCfg.value
+        config.plugins.TheWeather.maRegion.value = self.maRegionCfg.value
+        config.plugins.TheWeather.maRegion.save()
+        configfile.save()
+        if config.plugins.TheWeather.maCountry.value != self._maOldCountry:
+            meteoalarmRefresh(force=True)        
+        try:
+            with open(CFG_DIR + "/TheWeather_holidays.cfg", "w") as f:
+                f.write("1" if holidayBackgroundsEnabled else "0")
+        except Exception as e:
+            print("[TheWeather] holidays save error:", e)
+        try:
+            _overlayCheckVisibility()
+        except Exception:
+            pass
+        self.close(True)
+
+    def keyCancel(self):
+        for x in self["config"].list:
+            x[1].cancel()
+        self.close(False)
+
 class infoscreen(Screen):
     def __init__(self, session):
         global _overlayScreen, _overlayMode
@@ -2305,10 +3371,8 @@ class infoscreen(Screen):
         self["key_green"] = Label(_("Standard Icons"))
         self["key_yellow"] = Label(_("Extra Icons "))
         self["key_blue"] = Label(_("Background"))
-        
-        self["helpinfo"] = Label(_("Tip!\nPress the hidden Yellow button in the main menu to open the RainRadar.\n\nPress the hidden Green button in the main menu to change the hour interval.\n\nPress the hidden Blue button in the main menu to compare two cities.\n\nPress OK here to cycle the overlay: %s") % (_("OFF") if _overlayMode == 0 else (_("TEMP") if _overlayMode == 1 else _("TEMP+RAIN")),))
-        
-        self["actions"] = ActionMap(["WizardActions"], {"back": self.exit, "ok": self.toggleOverlay}, -2)
+        self["helpinfo"] = Label(self._helpText())
+        self["actions"] = ActionMap(["WizardActions", "MenuActions"], {"back": self.exit, "ok": self.toggleOverlay, "menu": self.openSetup}, -2)
         self["ColorActions"] = HelpableActionMap(self, "ColorActions", {"red": self.exit, "green": self.default, "yellow": self.extra, "blue": self.openBackgroundPicker}, -2)
         self["version"] = Label("TheWeather_v.%s" % version)
 
@@ -2351,7 +3415,7 @@ class infoscreen(Screen):
             self.session.openWithCallback(
                 lambda ret: doPluginUpdate(self.session) if ret else None,
                 MessageBox,
-                _("Update available: %s (current: %s)\nDownload and install and reboot!! now?") % (remoteVersion, version),
+                _("Update available: %s (current: %s)\nDownload and install now?") % (remoteVersion, version),
                 MessageBox.TYPE_YESNO
             )
     
@@ -2368,6 +3432,9 @@ class infoscreen(Screen):
             print("[TheWeather] overlay update error on exit:", e)
         self.close()
 
+    def _helpText(self):
+        return _("Tip!\nPress OK here to cycle the overlay: %s\n\nPress MENU for extra settings.\n\nPress INFO in the main menu for sun and moon.") % (_("OFF") if _overlayMode == 0 else (_("TEMP") if _overlayMode == 1 else _("TEMP+RAIN")),) + "\n\nOfficial warnings: MeteoAlarm / EUMETNET"    
+    
     def toggleOverlay(self):
         global _overlayMode
         _overlayMode = (_overlayMode + 1) % 3
@@ -2377,7 +3444,13 @@ class infoscreen(Screen):
         except Exception as e:
             print("[TheWeather] toggleOverlay: config write error:", e)
         _overlayCheckVisibility()
-        self["helpinfo"].setText(_("Tip!\nPress the hidden Yellow button in the main menu to open the RainRadar.\n\nPress the hidden Green button in the main menu to change the hour interval.\n\nPress the hidden Blue button in the main menu to compare two cities.\n\nPress OK here to cycle the overlay: %s") % (_("OFF") if _overlayMode == 0 else (_("TEMP") if _overlayMode == 1 else _("TEMP+RAIN")),))
+        self["helpinfo"].setText(self._helpText())
+
+    def openSetup(self):
+        self.session.openWithCallback(self._setupClosed, TheWeatherSetup)
+
+    def _setupClosed(self, *args):
+        self["helpinfo"].setText(self._helpText())
 
     def default(self):
         self["helpinfo"].setText(_("Loading standard icons, please wait..."))
@@ -2522,23 +3595,23 @@ class twolocations(Screen):
                 <widget name="loc1icon"     position="140,215"  size="160,160" zPosition="3" alphatest="blend"/>
                 <widget name="loc1maxtemp"  position="320,215"  size="380,95"  zPosition="3" font="Regular;78" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc1mintemp"  position="320,310"  size="380,60"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1weertype" position="320,400"  size="600,56"  zPosition="3" font="Regular;44" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1feel"     position="320,468"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1wind"     position="320,530"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1rain"     position="320,592"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1sun"      position="320,654"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1alert"    position="320,720"  size="808,68"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1weertype" position="320,400"  size="600,100"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="top" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1feel"     position="320,512"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1wind"     position="320,574"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1rain"     position="320,636"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1sun"      position="320,698"  size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1alert"    position="320,764"  size="808,68"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc1alerticon" position="216,724"  size="64,64"   zPosition="4" alphatest="blend" transparent="1"/>
                 <widget name="loc2name"     position="1000,125" size="880,72"  zPosition="3" font="Regular;58" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="center" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2icon"     position="1100,215" size="160,160" zPosition="3" alphatest="blend"/>
                 <widget name="loc2maxtemp"  position="1280,215" size="380,95"  zPosition="3" font="Regular;78" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2mintemp"  position="1280,310" size="380,60"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2weertype" position="1280,400" size="600,56"  zPosition="3" font="Regular;44" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2feel"     position="1280,468" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2wind"     position="1280,530" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2rain"     position="1280,592" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2sun"      position="1280,654" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2alert"    position="1280,720" size="808,68"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2weertype" position="1280,400" size="600,100"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="top" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2feel"     position="1280,512" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2wind"     position="1280,574" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2rain"     position="1280,636" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2sun"      position="1280,698" size="600,52"  zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2alert"    position="1280,764" size="808,68"  zPosition="3" font="Regular;48" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="left" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2alerticon" position="1176,724" size="64,64"  zPosition="4" alphatest="blend" transparent="1"/>
                 <widget name="statusmsg"    position="40,808"   size="1840,56" zPosition="3" font="Regular;40" foregroundColor="#00ffffff" backgroundColor="#00202020" halign="center" valign="center" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/red34.png"    position="192,1022"  size="34,34" alphatest="blend"/>
@@ -2558,23 +3631,23 @@ class twolocations(Screen):
                 <widget name="loc1icon"     position="94,143"   size="130,130" scale="1" zPosition="3" alphatest="blend"/>
                 <widget name="loc1maxtemp"  position="244,158"  size="470,80"  zPosition="3" font="Regular;72" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc1mintemp"  position="244,238"  size="470,44"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1weertype" position="244,296"  size="474,44"  zPosition="3" font="Regular;34" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1feel"     position="244,348"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1wind"     position="244,394"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1rain"     position="244,440"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1sun"      position="244,486"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc1alert"    position="244,538"  size="576,50"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1weertype" position="244,296"  size="474,78"  zPosition="3" font="Regular;30" halign="left" valign="top" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1feel"     position="244,382"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1wind"     position="244,428"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1rain"     position="244,474"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1sun"      position="244,520"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc1alert"    position="244,572"  size="576,50"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc1alerticon" position="183,542"  size="42,42"   zPosition="4" alphatest="blend" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="loc2name"     position="842,95"   size="618,52"  zPosition="3" font="Regular;42" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2icon"     position="692,143"  size="130,130" scale="1" zPosition="3" alphatest="blend"/>
                 <widget name="loc2maxtemp"  position="842,158"  size="470,80"  zPosition="3" font="Regular;72" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2mintemp"  position="842,238"  size="470,44"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2weertype" position="842,296"  size="474,44"  zPosition="3" font="Regular;34" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2feel"     position="842,348"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2wind"     position="842,394"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2rain"     position="842,440"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2sun"      position="842,486"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
-                <widget name="loc2alert"    position="842,538"  size="576,50"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2weertype" position="842,296"  size="474,78"  zPosition="3" font="Regular;30" halign="left" valign="top" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2feel"     position="842,382"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2wind"     position="842,428"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2rain"     position="842,474"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2sun"      position="842,520"  size="474,40"  zPosition="3" font="Regular;32" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
+                <widget name="loc2alert"    position="842,572"  size="576,50"  zPosition="3" font="Regular;36" halign="left" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <widget name="loc2alerticon" position="781,542" size="42,42"   zPosition="4" alphatest="blend" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1"/>
                 <widget name="statusmsg"    position="10,602"   size="1260,44" zPosition="3" font="Regular;30" halign="center" valign="center" foregroundColor="#00ffffff" backgroundColor="#00202020" transparent="1" shadowColor="black" shadowOffset="-2,-2"/>
                 <ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/TheWeather/""" + SHARED_PACK + """/buttons/red26.png" position="145,663" size="26,26" alphatest="blend"/>
@@ -3161,11 +4234,10 @@ def doPluginUpdate(session):
                     shutil.copyfileobj(bron, uit)
         os.remove(tmpZip)
         session.openWithCallback(
-            lambda ret=None: _scheduleRestart(session),
+            lambda ret: _scheduleRestart(session) if ret else session.open(MessageBox, _("The new version will be active after the next restart of Enigma2."), MessageBox.TYPE_INFO, timeout=5),
             MessageBox,
-            _("Update installed.\nEnigma2 will now restart to load the new version."),
-            MessageBox.TYPE_INFO,
-            timeout=4
+            _("Update installed.\nRestart Enigma2 now to load the new version?"),
+            MessageBox.TYPE_YESNO
         )
     except Exception as e:
         print("[TheWeather] doPluginUpdate error:", e)
@@ -3268,54 +4340,51 @@ def main(session, **kwargs):
     global icoonpath, backgroundpath, backgroundAutoWeather, holidayBackgroundsEnabled, _restartInProgress
     _restartInProgress = False
     
-    if checkInternet():
-        global SavedLokaleWeer
-        SavedLokaleWeer = []
-        locdirsave = CFG_DIR + "/TheWeather.cfg"
-        if os.path.exists(locdirsave):
-            with io.open(locdirsave, "rb") as f:
-                raw = f.read()
-            try:
-                text = raw.decode("utf-8")
-            except UnicodeDecodeError:
-                text = raw.decode("cp1252")
-            for line in text.splitlines():
-                location = line.rstrip()
-                SavedLokaleWeer.append(location)
+    global SavedLokaleWeer
+    SavedLokaleWeer = []
+    locdirsave = CFG_DIR + "/TheWeather.cfg"
+    if os.path.exists(locdirsave):
+        with io.open(locdirsave, "rb") as f:
+            raw = f.read()
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252")
+        for line in text.splitlines():
+            location = line.rstrip()
+            SavedLokaleWeer.append(location)
 
-        locdirsave = CFG_DIR + "/iconpack.cfg"
-        if os.path.exists(locdirsave):
-            for line in readLines(locdirsave):
-                icoonpath = line.rstrip()
+    locdirsave = CFG_DIR + "/iconpack.cfg"
+    if os.path.exists(locdirsave):
+        for line in readLines(locdirsave):
+            icoonpath = line.rstrip()
 
-        locdirsave = CFG_DIR + "/TheWeather_bg.cfg"
-        if os.path.exists(locdirsave):
-            with open(locdirsave) as f:
-                val = f.read().strip()
-                if val == "AUTO":
-                    backgroundAutoWeather = True
-                elif val and os.path.exists(val):
-                    backgroundpath = val
+    locdirsave = CFG_DIR + "/TheWeather_bg.cfg"
+    if os.path.exists(locdirsave):
+        with open(locdirsave) as f:
+            val = f.read().strip()
+            if val == "AUTO":
+                backgroundAutoWeather = True
+            elif val and os.path.exists(val):
+                backgroundpath = val
 
-        locdirsave = CFG_DIR + "/TheWeather_holidays.cfg"
-        if os.path.exists(locdirsave):
-            with open(locdirsave) as f:
-                holidayBackgroundsEnabled = f.read().strip() != "0"
+    locdirsave = CFG_DIR + "/TheWeather_holidays.cfg"
+    if os.path.exists(locdirsave):
+        with open(locdirsave) as f:
+            holidayBackgroundsEnabled = f.read().strip() != "0"
 
-        location = None
-        locdirsave = CFG_DIR + "/TheWeather_last.cfg"
-        if os.path.exists(locdirsave):
-            for line in readLines(locdirsave):
-                location = line.rstrip()
+    location = None
+    locdirsave = CFG_DIR + "/TheWeather_last.cfg"
+    if os.path.exists(locdirsave):
+        for line in readLines(locdirsave):
+            location = line.rstrip()
 
-        if location and getLocWeer(location):
-            time.sleep(1)
-            session.open(sevendays)
-        else:
-            session.open(localcityscreen)
-
-    else:
+    if location and getLocWeer(location):
+        session.open(sevendays)
+    elif location and not checkInternet():
         session.open(MessageBox, _("Whoops!\nSlow or no Internet connection\nPlease try again"), MessageBox.TYPE_INFO)
+    else:
+        session.open(localcityscreen)
 
 OVERLAY_CONTAINER_WIDTH = 450     #overlay patch w
 OVERLAY_CONTAINER_HEIGHT = 60
@@ -3414,7 +4483,7 @@ class TempOverlay(Screen):
             self._restartRefreshTimer(5 * 60 * 1000)
 
     def _applyWeather(self, stad):
-        # Alleen met verse cache: getLocWeer doet dan geen netwerkverkeer meer.
+        
         try:
             if weatherCacheIsFresh(stad) and getLocWeer(stad):
                 _updateOverlayFromWeatherData()
@@ -3998,11 +5067,19 @@ def autostart(reason, **kwargs):
         print("[TheWeather] autostart: reason=1, opruimen /tmp/TheWeather")
         shutil.rmtree("/tmp/TheWeather", ignore_errors=True)
 
+def _mainMenu(menuid, **kwargs):
+    try:
+        if menuid == "mainmenu" and config.plugins.TheWeather.mainmenu.value:
+            return [("TheWeather", main, "theweather", 45)]
+    except Exception:
+        pass
+    return []
 
 def Plugins(path, **kwargs):
     return [
         PluginDescriptor(name="TheWeather", description="WeatherInfo",
                             icon="Images/weerinfo.png",
                             where=[PluginDescriptor.WHERE_EXTENSIONSMENU, PluginDescriptor.WHERE_PLUGINMENU], fnc=main),
+        PluginDescriptor(name="TheWeather", description="WeatherInfo", where=PluginDescriptor.WHERE_MENU, fnc=_mainMenu),
         PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, fnc=autostart),
     ]
